@@ -1,0 +1,4 @@
+# Dados pessoais nunca vão para o repositório
+*.csv
+*.xlsx
+*backup*.json

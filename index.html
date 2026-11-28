@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minhas contas</title>
+<meta name="theme-color" content="#7B3B63">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #F6F3F4; --surface: #FFFFFF; --ink: #1F1A1D; --muted: #6A5F65; --line: #E4DCE0;
+  --accent: #7B3B63; --accent-ink: #FFFFFF; --ok: #1E7A4F; --warn: #9A5B06; --bad: #B42318;
+  --font-d: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-b: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #141012; --surface: #1F191C; --ink: #F0E8EC; --muted: #A9999F; --line: #362C31;
+    --accent: #E59BC4; --accent-ink: #1A0F15; --ok: #5FC894; --warn: #E3A63F; --bad: #F2776C; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.45 var(--font-b); }
+.wrap { max-width: 640px; margin: 0 auto; display: grid; gap: 14px;
+  padding: 16px max(14px, env(safe-area-inset-right, 0px)) calc(110px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
+h1, h2, h3 { font-family: var(--font-d); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h1 { font-size: 24px; } h2 { font-size: 18px; } h3 { font-size: 15px; }
+p { margin: 0; }
+.muted { color: var(--muted); } .small { font-size: 14px; } .num { font-variant-numeric: tabular-nums; }
+.hidden { display: none !important; }
+button, label, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+input, select, textarea { font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 12px; min-height: 46px; width: 100%; }
+textarea { min-height: 70px; resize: vertical; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn { font: 600 15px/1 var(--font-b); border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 10px;
+  padding: 12px 16px; min-height: 46px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.perigo { color: var(--bad); }
+.btn.pq { font-size: 14px; padding: 8px 12px; min-height: 40px; }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn:active:not(:disabled) { filter: brightness(.93); transform: translateY(1px); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+.notice { border-left: 4px solid var(--warn); }
+.txt-erro { color: var(--bad); }
+
+/* topo */
+header.top { display: grid; gap: 10px; }
+.mesnav { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.mesnav button { border: 0; background: transparent; color: var(--ink); font: 700 24px/1 var(--font-b); height: 46px; border-radius: 10px; cursor: pointer; }
+.mesnav button:active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mesnav .mes { text-align: center; font: 700 19px/1.2 var(--font-d); }
+.mesnav .mes small { display: block; font: 500 12px/1.3 var(--font-b); color: var(--muted); }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.tab { font: 600 15px/1 var(--font-b); border: 0; background: transparent; color: var(--muted); padding: 12px 6px; border-radius: 9px; cursor: pointer; min-height: 44px; }
+.tab[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.nuvem-status { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; font-size: 14px; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.nuvem-status .nv-txt { flex: 1 1 200px; }
+.nv-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.nv-dot.edit { background: var(--ok); } .nv-dot.bad { background: var(--bad); }
+
+/* resumo do mês */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 2px; align-content: start; }
+.tile .lbl { font-size: 13px; color: var(--muted); }
+.tile .val { font: 700 21px/1.2 var(--font-d); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tile .sub { font-size: 13px; color: var(--muted); }
+.tile.grande { grid-column: 1 / -1; border-left: 5px solid var(--accent); }
+.tile.grande .val { font-size: 28px; }
+.tile .val.neg { color: var(--bad); } .tile .val.pos { color: var(--ok); }
+.prog { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.prog span { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+
+/* lista de contas */
+.lista { list-style: none; margin: 0; padding: 0; display: grid; }
+.conta { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.conta:first-child { border-top: 0; }
+.chk { width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); color: transparent;
+  font: 800 20px/1 var(--font-b); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.chk[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+.chk:disabled { cursor: default; }
+.ct-info { border: 0; background: transparent; color: inherit; text-align: left; padding: 4px 0; cursor: pointer; display: grid; gap: 1px; min-width: 0; font: inherit; }
+.ct-info:disabled { cursor: default; }
+.ct-desc { font-weight: 600; overflow-wrap: anywhere; }
+.ct-meta { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ct-meta .atraso { color: var(--bad); font-weight: 700; }
+.ct-meta .hoje { color: var(--warn); font-weight: 700; }
+.ct-val { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.conta.paga .ct-desc, .conta.paga .ct-val { color: var(--muted); }
+.conta.paga .ct-desc { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.grupo-tit { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+
+/* botão flutuante */
+.fab { position: fixed; z-index: 20; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  font: 700 17px/1 var(--font-b); background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 99px; padding: 0 22px; height: 58px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.25); cursor: pointer; }
+.fab:active { filter: brightness(.93); }
+
+/* folha (formulário) */
+.fundo { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
+.folha { background: var(--bg); width: min(640px, 100%); max-height: 94vh; overflow-y: auto; border-radius: 18px 18px 0 0;
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; }
+.campo { display: grid; gap: 5px; }
+.campo > span { font-size: 14px; font-weight: 600; }
+.dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.formas { display: flex; flex-wrap: wrap; gap: 6px; }
+.formas button { font: 600 15px/1 var(--font-b); border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 99px; padding: 10px 14px; min-height: 44px; cursor: pointer; }
+.formas button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+label.toggle { display: flex; gap: 10px; align-items: center; font-weight: 600; cursor: pointer; min-height: 44px; }
+label.toggle input { width: 24px; height: 24px; min-height: 0; accent-color: var(--ok); }
+.folha-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.folha-acoes .btn.primary { grid-column: 1 / -1; min-height: 52px; font-size: 17px; }
+
+/* gráficos */
+.hbars { display: grid; gap: 10px; }
+.hbar { display: grid; gap: 4px; }
+.hbar .top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.hbar .top b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hbar .top small { color: var(--muted); font-weight: 500; }
+.hbar .trilho { height: 12px; border-radius: 99px; background: color-mix(in srgb, var(--line) 70%, transparent); overflow: hidden; }
+.hbar .barra { height: 100%; border-radius: 99px; background: var(--accent); width: max(3px, calc(100% * var(--f))); }
+.hbar.atual .barra { background: var(--ok); }
+
+details { border-top: 1px solid var(--line); padding-top: 10px; }
+details.sem-linha { border-top: 0; padding-top: 0; }
+details.card:not([open]) { gap: 0; padding-top: 10px; padding-bottom: 10px; }
+summary { cursor: pointer; font-weight: 700; display: flex; justify-content: space-between; gap: 8px; list-style: none; padding: 6px 0; min-height: 40px; align-items: center; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "▸"; color: var(--muted); margin-right: 6px; }
+details[open] > summary::before { content: "▾"; }
+summary .s-left { flex: 1; }
+.form-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.form-row input { flex: 1 1 200px; width: auto; }
+.form-row .full { flex-basis: 100%; }
+.lista-simples { list-style: none; margin: 0; padding: 0; display: grid; }
+.lista-simples li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.lista-simples li:first-child { border-top: 0; }
+.passos { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+.inp-link { width: 100%; }
+
+.aviso-baixo { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  width: min(520px, calc(100% - 24px)); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 12px;
+  background: var(--ink); color: var(--bg); box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: 15px; }
+.aviso-baixo .ab-txt { flex: 1; min-width: 0; }
+.aviso-baixo button { font: 800 15px/1 var(--font-b); background: transparent; color: var(--bg); border: 0; padding: 10px; min-height: 42px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+footer { font-size: 13px; color: var(--muted); }
+@media (min-width: 520px) { .tiles { grid-template-columns: repeat(3, 1fr); } .tile.grande { grid-column: span 3; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Minhas contas</h1>
+      <p class="muted small">Anote as despesas do mês e veja quanto sobra.</p>
+    </div>
+    <div class="mesnav" id="mesnav">
+      <button type="button" data-act="mes" data-d="-1" aria-label="Mês anterior">‹</button>
+      <div class="mes" id="mes-nome" aria-live="polite"></div>
+      <button type="button" data-act="mes" data-d="1" aria-label="Próximo mês">›</button>
+    </div>
+    <div id="nuvem-status" class="nuvem-status hidden" role="status" aria-live="polite"></div>
+    <nav class="tabs" aria-label="Telas do app">
+      <button type="button" class="tab" data-act="aba" data-aba="contas">Contas</button>
+      <button type="button" class="tab" data-act="aba" data-aba="resumo">Resumo</button>
+      <button type="button" class="tab" data-act="aba" data-aba="ajustes">Ajustes</button>
+    </nav>
+  </header>
+
+  <section id="aviso" class="card notice hidden" role="status"></section>
+  <section id="tela-contas" class="hidden" style="display:grid;gap:14px"></section>
+  <section id="tela-resumo" class="hidden" style="display:grid;gap:14px"></section>
+  <section id="tela-ajustes" class="hidden" style="display:grid;gap:14px">
+    <div id="ajustes" class="card"></div>
+    <div id="nuvem" class="card"></div>
+  </section>
+  <footer id="rodape"></footer>
+</div>
+<button type="button" id="fab" class="fab hidden" data-act="nova">+ Nova conta</button>
+<div id="aviso-baixo" class="aviso-baixo hidden" role="status" aria-live="polite"></div>
+<div id="folha-fundo" class="fundo hidden"></div>
+<input id="inp-backup" type="file" accept=".json,application/json" class="hidden">
+
+<script>
+(() => {
+  "use strict";
+  const APP = "despesas-mensais";
+  const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+  const fmt = (v) => BRL.format(v || 0);
+  const $ = (s) => document.querySelector(s);
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") e.className = v;
+      else if (k === "text") e.textContent = v;
+      else e.setAttribute(k, v === true ? "" : String(v));
+    }
+    for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) e.append(kid);
+    return e;
+  }
+  function fill(el, ...kids) { el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false)); }
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+  const FORMAS = ["Pix", "Crédito", "Débito", "Dinheiro", "Boleto"];
+  const CATS_PADRAO = ["Casa", "Supermercado", "Saúde", "Transporte", "Carro", "Escola e família", "Atividades", "Cartão de crédito", "Empréstimos", "Vestuário e beleza", "Lazer", "Assinaturas", "Outros"];
+
+  const S = {
+    db: null, readOnly: false, semDb: false, carregou: false,
+    meses: new Map(), cats: CATS_PADRAO.slice(), mes: null, mesEscolhido: false,
+    view: ["#resumo", "#ajustes"].includes(location.hash) ? location.hash.slice(1) : "contas",
+    edit: null, restaurar: null, erroBackup: "", erroEscrita: "", apagada: null, abrirRenda: false,
+  };
+
+  // ---------- datas e valores ----------
+  const pad = (n) => String(n).padStart(2, "0");
+  function hojeISO() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  const mesDe = (iso) => String(iso).slice(0, 7);
+  function nomeMes(id) { const [y, m] = id.split("-").map(Number); return `${MESES[m - 1]} ${y}`; }
+  function somaMes(id, k) { const [y, m] = id.split("-").map(Number); const z = y * 12 + (m - 1) + k; return `${Math.floor(z / 12)}-${pad((z % 12) + 1)}`; }
+  function diaMes(iso) { const [, m, d] = String(iso).split("-"); return d && m ? `${d}/${m}` : ""; }
+  function moverData(iso, k) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return "";
+    const novoMes = somaMes(mesDe(iso), k), [y, m] = novoMes.split("-").map(Number);
+    const ult = new Date(y, m, 0).getDate();
+    return `${novoMes}-${pad(Math.min(Number(iso.slice(8, 10)), ult))}`;
+  }
+  function lerValor(txt) {
+    let s = String(txt || "").replace(/[R$\s]/g, "");
+    if (!s) return NaN;
+    if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+    const v = Number(s);
+    return isFinite(v) ? Math.round(v * 100) / 100 : NaN;
+  }
+  const valorCampo = (v) => (typeof v === "number" && isFinite(v) ? v.toFixed(2).replace(".", ",") : "");
+  const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  function norm(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim(); }
+
+  // ---------- dados ----------
+  function docMes(id) {
+    const m = S.meses.get(id);
+    return m ? clone(m) : { renda: null, guardado: 0, contas: [] };
+  }
+  function limparMes(x) {
+    const contas = Array.isArray(x && x.contas) ? x.contas.filter((c) => c && typeof c === "object").map((c) => ({
+      id: String(c.id || novoId()), data: /^\d{4}-\d{2}-\d{2}$/.test(c.data || "") ? c.data : "", desc: String(c.desc || "").slice(0, 120),
+      cat: String(c.cat || "Outros").slice(0, 40), forma: String(c.forma || "").slice(0, 20), valor: Number(c.valor) || 0,
+      obs: String(c.obs || "").slice(0, 300), pago: !!c.pago })) : [];
+    return { renda: x && typeof x.renda === "number" ? x.renda : null, guardado: Number(x && x.guardado) || 0, contas, atualizadoEm: (x && x.atualizadoEm) || null };
+  }
+  function salvarMes(id, m) {
+    if (S.readOnly || !S.db) return;
+    m.atualizadoEm = new Date().toISOString();
+    S.meses.set(id, clone(m));
+    S.db.doc("meses/" + id).set(m).catch(erroEscrita);
+    render();
+  }
+  function salvarCats() {
+    if (S.readOnly || !S.db) return;
+    S.db.doc("config/categorias").set({ lista: S.cats.slice() }).catch(erroEscrita);
+  }
+  function erroEscrita(e) {
+    S.erroEscrita = e && e.code === "quota_exceeded" ? "O celular está sem espaço para guardar. Faça um backup e libere espaço." : "Não deu para salvar agora. Tente de novo.";
+    render();
+  }
+  function totais(m) {
+    let total = 0, pago = 0, credito = 0;
+    for (const c of m.contas) { total += c.valor; if (c.pago) pago += c.valor; if (norm(c.forma) === "credito") credito += c.valor; }
+    const renda = typeof m.renda === "number" ? m.renda : null;
+    return { total, pago, falta: total - pago, credito, renda, guardado: m.guardado || 0, saldo: renda === null ? null : renda - total - (m.guardado || 0), n: m.contas.length };
+  }
+  function ordenar(contas) {
+    return contas.slice().sort((a, b) => (a.data || "9999") < (b.data || "9999") ? -1 : (a.data || "9999") > (b.data || "9999") ? 1 : a.desc.localeCompare(b.desc, "pt-BR"));
+  }
+  function mesesComContas() { return [...S.meses.keys()].filter((k) => (S.meses.get(k).contas || []).length).sort(); }
+  // última versão de cada descrição já usada (para sugerir e completar)
+  function conhecidas() {
+    const mapa = new Map();
+    for (const id of [...S.meses.keys()].sort()) for (const c of S.meses.get(id).contas || []) mapa.set(norm(c.desc), c);
+    return mapa;
+  }
+
+  // ---------- ações ----------
+  function alternarPago(id) {
+    const m = docMes(S.mes), c = m.contas.find((x) => x.id === id); if (!c) return;
+    c.pago = !c.pago; salvarMes(S.mes, m);
+  }
+  function apagarConta(id) {
+    const m = docMes(S.mes), i = m.contas.findIndex((x) => x.id === id); if (i < 0) return;
+    const [c] = m.contas.splice(i, 1);
+    S.apagada = { mes: S.mes, conta: c };
+    salvarMes(S.mes, m); fecharFolha(); avisoBaixo(`“${c.desc}” apagada.`, "Desfazer", "desfazer-apagar");
+  }
+  function desfazerApagar() {
+    const a = S.apagada; if (!a) return;
+    const m = docMes(a.mes); if (!m.contas.some((x) => x.id === a.conta.id)) m.contas.push(a.conta);
+    S.apagada = null; salvarMes(a.mes, m); esconderAvisoBaixo();
+  }
+  function copiarMesAnterior() {
+    const ant = somaMes(S.mes, -1), origem = S.meses.get(ant);
+    if (!origem || !(origem.contas || []).length) return;
+    const m = docMes(S.mes);
+    for (const c of origem.contas) m.contas.push({ ...c, id: novoId(), data: moverData(c.data, 1), pago: false });
+    if (m.renda === null && typeof origem.renda === "number") m.renda = origem.renda;
+    salvarMes(S.mes, m);
+    avisoBaixo(`${origem.contas.length} contas copiadas de ${nomeMes(ant)}. Confira os valores que mudaram.`);
+  }
+  function salvarRenda() {
+    const r = lerValor($("#inp-renda").value), g = lerValor($("#inp-guardado").value);
+    const m = docMes(S.mes);
+    m.renda = isFinite(r) ? r : null; m.guardado = isFinite(g) ? g : 0;
+    S.abrirRenda = false; salvarMes(S.mes, m);
+  }
+
+  // ---------- aviso embaixo ----------
+  let timerAviso = null;
+  function avisoBaixo(txt, botao, act) {
+    const el = $("#aviso-baixo");
+    fill(el, h("span", { class: "ab-txt", text: txt }), botao ? h("button", { type: "button", "data-act": act, text: botao }) : null,
+      h("button", { type: "button", "data-act": "fechar-aviso", "aria-label": "Fechar", text: "✕", style: "text-decoration:none" }));
+    el.classList.remove("hidden"); clearTimeout(timerAviso); timerAviso = setTimeout(esconderAvisoBaixo, 8000);
+  }
+  function esconderAvisoBaixo() { $("#aviso-baixo").classList.add("hidden"); clearTimeout(timerAviso); }
+
+  // ---------- formulário ----------
+  function abrirFolha(id) {
+    if (S.readOnly) return;
+    const m = docMes(S.mes);
+    const c = id ? m.contas.find((x) => x.id === id) : null;
+    if (id && !c) return;
+    const hoje = hojeISO();
+    S.edit = c ? clone(c) : { id: null, data: mesDe(hoje) === S.mes ? hoje : "", desc: "", cat: "", forma: "Pix", valor: null, obs: "", pago: false };
+    const e = S.edit;
+    const cats = [...new Set([...S.cats, ...(e.cat ? [e.cat] : [])])];
+    const lista = h("datalist", { id: "dl-desc" }, [...conhecidas().values()].map((x) => h("option", { value: x.desc })));
+    const folha = h("form", { class: "folha", id: "form-conta", role: "dialog", "aria-modal": "true", "aria-labelledby": "folha-tit", novalidate: true },
+      h("div", { class: "grupo-tit" }, h("h2", { id: "folha-tit", text: c ? "Editar conta" : "Nova conta" }),
+        h("button", { type: "button", class: "btn pq", "data-act": "fechar-folha", text: "Cancelar" })),
+      h("label", { class: "campo" }, h("span", { text: "O que é" }),
+        h("input", { type: "text", id: "f-desc", list: "dl-desc", value: e.desc, placeholder: "Ex.: Conta de luz", autocomplete: "off", maxlength: 120 })), lista,
+      h("div", { class: "dupla" },
+        h("label", { class: "campo" }, h("span", { text: "Valor (R$)" }),
+          h("input", { type: "text", id: "f-valor", inputmode: "decimal", value: valorCampo(e.valor), placeholder: "0,00", autocomplete: "off" })),
+        h("label", { class: "campo" }, h("span", { text: "Dia (vencimento)" }), h("input", { type: "date", id: "f-data", value: e.data }))),
+      h("label", { class: "campo" }, h("span", { text: "Categoria" }),
+        h("select", { id: "f-cat" }, h("option", { value: "", text: "Escolha…" }), cats.map((x) => h("option", { value: x, selected: x === e.cat, text: x })),
+          h("option", { value: "__nova", text: "+ Nova categoria…" }))),
+      h("label", { class: "campo hidden", id: "campo-novacat" }, h("span", { text: "Nome da nova categoria" }),
+        h("input", { type: "text", id: "f-novacat", maxlength: 40, autocomplete: "off" })),
+      h("div", { class: "campo" }, h("span", { text: "Como pagou (ou vai pagar)" }),
+        h("div", { class: "formas", id: "f-formas" }, FORMAS.map((x) => h("button", { type: "button", "data-act": "forma", "data-forma": x, "aria-pressed": String(norm(e.forma) === norm(x)), text: x })))),
+      h("label", { class: "toggle" }, h("input", { type: "checkbox", id: "f-pago", checked: e.pago }), "Já está paga"),
+      h("label", { class: "campo" }, h("span", { text: "Observações (opcional)" }), h("textarea", { id: "f-obs", maxlength: 300 }, e.obs)),
+      h("p", { class: "small txt-erro hidden", id: "f-erro" }),
+      h("div", { class: "folha-acoes" },
+        h("button", { type: "submit", class: "btn primary", text: c ? "Salvar" : "Adicionar conta" }),
+        c ? h("button", { type: "button", class: "btn perigo", "data-act": "apagar", "data-id": c.id, text: "Apagar" }) : null,
+        c ? h("button", { type: "button", class: "btn", "data-act": "duplicar", "data-id": c.id, text: "Duplicar" }) : null));
+    const fundo = $("#folha-fundo");
+    fill(fundo, folha); fundo.classList.remove("hidden"); document.body.style.overflow = "hidden";
+    if (!c) setTimeout(() => { const i = $("#f-desc"); if (i) i.focus(); }, 50);
+  }
+  function fecharFolha() { S.edit = null; const f = $("#folha-fundo"); f.classList.add("hidden"); fill(f); document.body.style.overflow = ""; }
+  function completarPelaDescricao() {
+    const e = S.edit; if (!e || e.id) return;
+    const c = conhecidas().get(norm($("#f-desc").value)); if (!c) return;
+    if (!$("#f-valor").value && c.valor) $("#f-valor").value = valorCampo(c.valor);
+    if (!$("#f-cat").value && c.cat) { if (![...$("#f-cat").options].some((o) => o.value === c.cat)) $("#f-cat").insertBefore(h("option", { value: c.cat, text: c.cat }), $("#f-cat").lastChild); $("#f-cat").value = c.cat; }
+    if (c.forma) { e.forma = c.forma; marcarForma(); }
+  }
+  function marcarForma() { for (const b of document.querySelectorAll("#f-formas button")) b.setAttribute("aria-pressed", String(norm(b.dataset.forma) === norm(S.edit.forma))); }
+  function salvarFolha() {
+    const e = S.edit; if (!e) return;
+    const desc = $("#f-desc").value.trim(), valor = lerValor($("#f-valor").value);
+    let cat = $("#f-cat").value;
+    const erro = (t) => { const el = $("#f-erro"); el.textContent = t; el.classList.remove("hidden"); };
+    if (!desc) return erro("Escreva o que é a conta.");
+    if (!isFinite(valor) || valor <= 0) return erro("Coloque o valor, por exemplo 150,00.");
+    if (cat === "__nova") {
+      cat = $("#f-novacat").value.trim().slice(0, 40);
+      if (!cat) return erro("Escreva o nome da nova categoria.");
+      if (!S.cats.some((x) => norm(x) === norm(cat))) { S.cats.push(cat); salvarCats(); }
+    }
+    const conta = { id: e.id || novoId(), data: $("#f-data").value || "", desc, cat: cat || "Outros", forma: e.forma || "", valor, obs: $("#f-obs").value.trim(), pago: $("#f-pago").checked };
+    const m = docMes(S.mes), i = m.contas.findIndex((x) => x.id === conta.id);
+    if (i >= 0) m.contas[i] = conta; else m.contas.push(conta);
+    salvarMes(S.mes, m); fecharFolha();
+    if (i < 0) avisoBaixo(`“${desc}” anotada.`);
+  }
+
+  // ---------- telas ----------
+  function render() {
+    for (const b of document.querySelectorAll(".tab")) b.setAttribute("aria-pressed", String(b.dataset.aba === S.view));
+    const aviso = $("#aviso");
+    if (S.semDb) { aviso.classList.remove("hidden"); fill(aviso, h("p", { text: "Este navegador não deixa o app guardar dados (talvez esteja em aba anônima). Abra numa aba normal." })); }
+    else if (S.erroEscrita) { aviso.classList.remove("hidden"); fill(aviso, h("p", { text: S.erroEscrita }), h("button", { type: "button", class: "btn pq", "data-act": "fechar-erro", text: "Ok" })); }
+    else aviso.classList.add("hidden");
+    if (!S.mes) S.mes = mesDe(hojeISO());
+    fill($("#mes-nome"), nomeMes(S.mes), h("small", { text: S.mes === mesDe(hojeISO()) ? "este mês" : "" }));
+    $("#tela-contas").classList.toggle("hidden", S.view !== "contas");
+    $("#tela-resumo").classList.toggle("hidden", S.view !== "resumo");
+    $("#tela-ajustes").classList.toggle("hidden", S.view !== "ajustes");
+    $("#fab").classList.toggle("hidden", S.view !== "contas" || S.readOnly || !S.db);
+    if (S.view === "contas") renderContas();
+    else if (S.view === "resumo") renderResumo();
+    else { renderAjustes(); desenharNuvem(S.ultimaView !== "ajustes"); }
+    S.ultimaView = S.view;
+    desenharNuvemStatus();
+    $("#rodape").textContent = NV.ativo
+      ? "As contas ficam guardadas no GitHub, trancadas com a senha do link, e uma cópia fica neste celular."
+      : "As contas ficam guardadas só neste celular, dentro do navegador. Faça um backup de vez em quando (em Ajustes).";
+  }
+
+  function renderContas() {
+    const el = $("#tela-contas");
+    if (!S.db) { fill(el); return; }
+    if (NV.ativo && !NV.pronto) { fill(el, h("div", { class: "card" }, h("p", { class: "muted", text: "Carregando as contas…" }))); return; }
+    const m = docMes(S.mes), t = totais(m), hoje = hojeISO();
+    const pend = ordenar(m.contas.filter((c) => !c.pago)), pagas = ordenar(m.contas.filter((c) => c.pago));
+    const saldoTxt = t.saldo === null ? "—" : fmt(t.saldo);
+    const tiles = h("div", { class: "tiles" },
+      h("div", { class: "tile grande" }, h("span", { class: "lbl", text: "Total de despesas" }), h("span", { class: "val", text: fmt(t.total) }),
+        h("span", { class: "sub", text: t.n ? `${t.n} conta${t.n === 1 ? "" : "s"} · ${fmt(t.pago)} já pago` : "nenhuma conta ainda" }),
+        t.total > 0 ? h("div", { class: "prog", role: "img", "aria-label": `${Math.round((t.pago / t.total) * 100)}% pago` }, h("span", { style: `width:${Math.min(100, (t.pago / t.total) * 100).toFixed(1)}%` })) : null),
+      h("div", { class: "tile" }, h("span", { class: "lbl", text: "Falta pagar" }), h("span", { class: "val", text: fmt(t.falta) }), h("span", { class: "sub", text: `${pend.length} conta${pend.length === 1 ? "" : "s"}` })),
+      h("div", { class: "tile" }, h("span", { class: "lbl", text: "No crédito" }), h("span", { class: "val", text: fmt(t.credito) })),
+      h("div", { class: "tile" }, h("span", { class: "lbl", text: "Renda do mês" }), h("span", { class: "val", text: t.renda === null ? "—" : fmt(t.renda) }),
+        t.guardado ? h("span", { class: "sub", text: `guardado: ${fmt(t.guardado)}` }) : null),
+      h("div", { class: "tile" }, h("span", { class: "lbl", text: "Sobra" }), h("span", { class: "val" + (t.saldo === null ? "" : t.saldo < 0 ? " neg" : " pos"), text: saldoTxt }),
+        h("span", { class: "sub", text: t.saldo === null ? "informe a renda" : t.guardado ? "depois de guardar" : "renda − despesas" })));
+    const rendaCard = h("details", { class: "card sem-linha", id: "det-renda", open: S.abrirRenda || (t.renda === null && t.n > 0 && !S.readOnly) ? true : null },
+      h("summary", null, h("span", { class: "s-left", text: "Renda e quanto guardou" }), h("span", { class: "muted small", text: t.renda === null ? "não informada" : fmt(t.renda) })),
+      S.readOnly ? h("p", { class: "muted small", text: "Só quem edita pode mudar." }) :
+      h("form", { id: "form-renda", class: "dupla" },
+        h("label", { class: "campo" }, h("span", { text: "Renda da família" }), h("input", { type: "text", id: "inp-renda", inputmode: "decimal", value: valorCampo(t.renda), placeholder: "0,00" })),
+        h("label", { class: "campo" }, h("span", { text: "Quanto guardou" }), h("input", { type: "text", id: "inp-guardado", inputmode: "decimal", value: t.guardado ? valorCampo(t.guardado) : "", placeholder: "0,00" })),
+        h("button", { type: "submit", class: "btn primary", style: "grid-column:1/-1", text: "Salvar" })));
+    const item = (c) => {
+      let quando = c.data ? `dia ${diaMes(c.data)}` : "sem data";
+      let cls = null;
+      if (!c.pago && c.data) { if (c.data < hoje) { quando = `venceu ${diaMes(c.data)}`; cls = "atraso"; } else if (c.data === hoje) { quando = "vence hoje"; cls = "hoje"; } }
+      const meta = h("span", { class: "ct-meta" }, h("span", { class: cls, text: quando }), ` · ${c.cat}${c.forma ? " · " + c.forma : ""}${c.obs ? " · " + c.obs : ""}`);
+      return h("li", { class: "conta" + (c.pago ? " paga" : "") },
+        h("button", { type: "button", class: "chk", "data-act": "pago", "data-id": c.id, "aria-pressed": String(c.pago), disabled: S.readOnly,
+          "aria-label": (c.pago ? "Desmarcar como paga: " : "Marcar como paga: ") + c.desc, text: "✓" }),
+        h("button", { type: "button", class: "ct-info", "data-act": "editar", "data-id": c.id, disabled: S.readOnly, "aria-label": `Editar ${c.desc}` },
+          h("span", { class: "ct-desc", text: c.desc }), meta),
+        h("span", { class: "ct-val", text: fmt(c.valor) }));
+    };
+    const ant = somaMes(S.mes, -1), temAnt = S.meses.has(ant) && (S.meses.get(ant).contas || []).length;
+    let lista;
+    if (!t.n) {
+      const algum = mesesComContas().length;
+      lista = h("div", { class: "card" },
+        h("h2", { text: `Nenhuma conta em ${nomeMes(S.mes)}` }),
+        S.readOnly ? h("p", { class: "muted", text: "Quando alguém anotar, aparece aqui." }) : h("p", { class: "muted", text: "Toque em “+ Nova conta” para anotar a primeira." }),
+        temAnt && !S.readOnly ? h("button", { type: "button", class: "btn primary", "data-act": "copiar-anterior", text: `Copiar as contas de ${nomeMes(ant)}` }) : null,
+        temAnt && !S.readOnly ? h("p", { class: "muted small", text: "Copia as contas fixas do mês passado, ainda sem pagar e com o dia passado para este mês. Depois é só acertar os valores." }) : null,
+        !algum && !S.readOnly && !NV.ativo ? h("div", { class: "controls" }, h("label", { class: "btn", for: "inp-backup", text: "Restaurar um backup" })) : null,
+        S.restaurar || S.erroBackup ? blocoRestaurar() : null);
+    } else {
+      lista = h("div", { class: "card" },
+        pend.length ? [h("div", { class: "grupo-tit" }, h("h2", { text: "A pagar" }), h("span", { class: "muted small num", text: fmt(t.falta) })), h("ul", { class: "lista" }, pend.map(item))] : h("p", { class: "muted", text: "Tudo pago neste mês. 🎉" }),
+        pagas.length ? [h("div", { class: "grupo-tit", style: "margin-top:6px" }, h("h2", { text: "Pagas" }), h("span", { class: "muted small num", text: fmt(t.pago) })), h("ul", { class: "lista" }, pagas.map(item))] : null,
+        !S.readOnly ? h("p", { class: "muted small", text: "Toque no círculo para marcar como paga. Toque no nome para mudar ou apagar." }) : null);
+    }
+    fill(el, tiles, lista, t.n || t.renda !== null ? rendaCard : null);
+  }
+
+  function hbars(rows, total, atual) {
+    const max = Math.max(...rows.map((r) => r.v), 0.01);
+    return h("div", { class: "hbars" }, rows.map((r) => h("div", { class: "hbar" + (atual && r.k === atual ? " atual" : "") },
+      h("div", { class: "top" }, h("span", null, r.nome, total ? h("small", { text: `  ${Math.round((r.v / total) * 100)}%` }) : null), h("b", { text: fmt(r.v) })),
+      h("div", { class: "trilho" }, h("div", { class: "barra", style: `--f:${(r.v / max).toFixed(4)}` })))));
+  }
+  function agrupar(contas, campo) {
+    const m = new Map();
+    for (const c of contas) { const k = (c[campo] || "—").trim() || "—"; m.set(k, (m.get(k) || 0) + c.valor); }
+    return [...m].map(([nome, v]) => ({ nome, v })).sort((a, b) => b.v - a.v);
+  }
+  function renderResumo() {
+    const el = $("#tela-resumo");
+    if (!S.db) { fill(el); return; }
+    const m = docMes(S.mes), t = totais(m);
+    const hist = mesesComContas().slice(-12).map((k) => ({ k, nome: nomeMes(k), v: totais(limparMes(S.meses.get(k))).total }));
+    fill(el,
+      h("div", { class: "card" }, h("h2", { text: `Por categoria — ${nomeMes(S.mes)}` }),
+        t.n ? hbars(agrupar(m.contas, "cat"), t.total) : h("p", { class: "muted", text: "Nenhuma conta neste mês." })),
+      t.n ? h("div", { class: "card" }, h("h2", { text: "Por forma de pagamento" }), hbars(agrupar(m.contas, "forma"), t.total)) : null,
+      hist.length ? h("div", { class: "card" }, h("h2", { text: "Total de cada mês" }), hbars(hist.slice().reverse(), 0, S.mes),
+        hist.length < 2 ? h("p", { class: "muted small", text: "Com mais meses anotados, dá para comparar aqui." }) : null) : null);
+  }
+
+  function blocoRestaurar() {
+    if (S.erroBackup) return h("div", { class: "card notice" }, h("p", { class: "txt-erro", text: S.erroBackup }),
+      h("button", { type: "button", class: "btn pq", "data-act": "cancelar-restaurar", text: "Ok" }));
+    const r = S.restaurar, n = Object.keys(r.dados).filter((k) => k.startsWith("meses/")).length;
+    return h("div", { class: "card notice" },
+      h("p", { text: `Restaurar o backup “${r.nomeArq}” (${n} ${n === 1 ? "mês" : "meses"})? O que está neste celular agora é trocado pelo backup.` }),
+      h("div", { class: "controls" }, h("button", { type: "button", class: "btn primary", "data-act": "confirmar-restaurar", text: "Restaurar" }),
+        h("button", { type: "button", class: "btn", "data-act": "cancelar-restaurar", text: "Cancelar" })));
+  }
+  function renderAjustes() {
+    const el = $("#ajustes");
+    if (!S.db) { fill(el); return; }
+    const usadas = new Map();
+    for (const mm of S.meses.values()) for (const c of mm.contas || []) usadas.set(c.cat, (usadas.get(c.cat) || 0) + 1);
+    fill(el,
+      h("h2", { text: "Ajustes" }),
+      h("details", { class: "sem-linha", id: "det-cats" },
+        h("summary", null, h("span", { class: "s-left", text: "Categorias" }), h("span", { class: "muted small", text: String(S.cats.length) })),
+        h("ul", { class: "lista-simples" }, S.cats.map((c) => h("li", null, h("span", null, c, usadas.get(c) ? h("span", { class: "muted small", text: `  (${usadas.get(c)})` }) : null),
+          !S.readOnly ? h("button", { type: "button", class: "btn pq", "data-act": "tirar-cat", "data-cat": c, text: "Tirar" }) : null))),
+        !S.readOnly ? h("form", { class: "form-row", id: "form-cat", style: "margin-top:8px" },
+          h("input", { type: "text", id: "inp-cat", placeholder: "Nova categoria", maxlength: 40, "aria-label": "Nova categoria" }),
+          h("button", { type: "submit", class: "btn", text: "Adicionar" })) : null,
+        h("p", { class: "muted small", text: "Tirar uma categoria não muda as contas que já usam ela." })),
+      h("details", { id: "det-backup", open: S.restaurar || S.erroBackup ? true : null },
+        h("summary", null, h("span", { class: "s-left", text: "Backup" })),
+        h("p", { class: "muted small", text: "Guarda um arquivo com todas as contas. Serve para passar para outro celular ou se o navegador apagar os dados." }),
+        h("div", { class: "controls" },
+          h("button", { type: "button", class: "btn", "data-act": "backup-baixar", text: podeEnviar() ? "Enviar backup" : "Baixar backup" }),
+          !S.readOnly ? h("label", { class: "btn", for: "inp-backup", text: "Restaurar um backup" }) : null),
+        S.restaurar || S.erroBackup ? blocoRestaurar() : null));
+  }
+
+  // ---------- banco local (navegador) ----------
+  function criarBanco(chave, aoGravar) {
+    let dados;
+    try { dados = JSON.parse(localStorage.getItem(chave) || "{}") || {}; localStorage.setItem(chave + ":teste", "1"); localStorage.removeItem(chave + ":teste"); }
+    catch (_) { return null; }
+    const ouvintes = new Set();
+    const snap = () => clone(dados);
+    function gravar() { try { localStorage.setItem(chave, JSON.stringify(dados)); } catch (e) { throw { code: "quota_exceeded", message: String(e) }; } }
+    function avisar() { for (const cb of ouvintes) setTimeout(() => cb(snap()), 0); }
+    window.addEventListener("storage", (e) => { if (e.key === chave) { try { dados = JSON.parse(e.newValue || "{}") || {}; } catch (_) { /* ignora */ } avisar(); } });
+    return {
+      doc(path) {
+        return { set: async (d) => { const ant = dados[path]; dados[path] = clone(d); try { gravar(); } catch (e) { if (ant === undefined) delete dados[path]; else dados[path] = ant; throw e; } if (aoGravar) aoGravar([path]); avisar(); } };
+      },
+      ouvir(cb) { ouvintes.add(cb); setTimeout(() => cb(snap()), 0); },
+      exportar: () => clone(dados),
+      substituir: (novo, op) => {
+        const ant = dados; dados = clone(novo); try { gravar(); } catch (e) { dados = ant; throw e; }
+        if (aoGravar && !(op && op.remoto)) aoGravar([...new Set([...Object.keys(ant), ...Object.keys(dados)])]);
+        avisar();
+      },
+    };
+  }
+  function carregarDe(d) {
+    const meses = new Map();
+    for (const k of Object.keys(d)) if (/^meses\/\d{4}-\d{2}$/.test(k)) meses.set(k.slice(6), limparMes(d[k]));
+    S.meses = meses;
+    const c = d["config/categorias"];
+    if (c && Array.isArray(c.lista) && c.lista.length) S.cats = c.lista.map((x) => String(x).slice(0, 40)).filter(Boolean);
+    if (!S.mesEscolhido) {
+      const atual = mesDe(hojeISO()), com = mesesComContas();
+      S.mes = com.includes(atual) || !com.length ? atual : (com.filter((k) => k > atual)[0] || com[com.length - 1]);
+    }
+    S.carregou = true;
+    render();
+  }
+
+  // ---------- backup ----------
+  const podeEnviar = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["{}"], "x.json", { type: "application/json" })] })); } catch (_) { return false; } };
+  function arquivoBackup() {
+    const conteudo = JSON.stringify({ app: APP, versao: 1, exportadoEm: new Date().toISOString(), dados: S.db.exportar() });
+    return new File([conteudo], `minhas-contas-backup-${hojeISO()}.json`, { type: "application/json" });
+  }
+  async function baixarBackup() {
+    const f = arquivoBackup();
+    if (podeEnviar()) { try { await navigator.share({ files: [f], title: "Backup das contas" }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    const url = URL.createObjectURL(f), a = document.createElement("a"); a.href = url; a.download = f.name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  const CAMINHO_OK = /^(meses\/\d{4}-\d{2}|config\/categorias)$/;
+  const docsValidos = (d) => !!d && typeof d === "object" && !Array.isArray(d) && Object.keys(d).every((k) => CAMINHO_OK.test(k) && d[k] && typeof d[k] === "object");
+  async function lerBackup(file) {
+    S.erroBackup = ""; S.restaurar = null;
+    try {
+      const obj = JSON.parse(await file.text());
+      if (!obj || obj.app !== APP || !docsValidos(obj.dados)) throw new Error("Esse arquivo não é um backup deste app.");
+      S.restaurar = { dados: obj.dados, nomeArq: file.name };
+    } catch (e) { S.erroBackup = e && e.message && !/JSON/.test(e.message) ? e.message : "Não consegui ler esse arquivo de backup."; }
+    render();
+  }
+  function confirmarRestaurar() {
+    const r = S.restaurar; if (!r) return;
+    try { S.db.substituir(r.dados); S.restaurar = null; S.mesEscolhido = false; S.view = "contas"; }
+    catch (e) { S.restaurar = null; erroEscrita(e); }
+    render();
+  }
+
+  // ---------- compartilhamento ----------
+  // Os dados vão para dados.json na branch "dados" deste repositório, trancados (AES-GCM) com a senha do link (#k=...).
+  // Quem tem só o link vê; quem também colou a chave do GitHub neste celular edita.
+  const K_CFG = APP + ":compartilhar", K_CACHE = APP + ":compartilhado", K_PEND = APP + ":compartilhado:pendentes", K_LOCAL = APP + ":v1";
+  const RAMO = "dados", ARQ = "dados.json", ITER = 100000;
+  const REPO = (() => {
+    const host = location.hostname, seg = location.pathname.split("/").filter(Boolean)[0];
+    if (/\.github\.io$/i.test(host) && seg) return { dono: host.replace(/\.github\.io$/i, ""), nome: seg };
+    return { dono: "francwrlanh19-ai", nome: "Despesas-Mensais---Vanesca" };
+  })();
+  const API = `https://api.github.com/repos/${REPO.dono}/${REPO.nome}`;
+  const NV = { ativo: false, segredo: "", token: "", sha: null, sal: null, velhos: new Set(), pronto: false, buscando: false, enviando: false,
+    testando: false, buscadoEm: 0, alteradoEm: null, erro: "", vazio: false, timerEnvio: null, abrir: false, confirmar: null,
+    msgChave: "", msgLink: "", copiou: false, mostrarLink: false, assinatura: "",
+    abrirCriar: false, criando: false, msgCriar: "", confirmarCriar: false, tokenCriar: "" };
+  const te = new TextEncoder(), td = new TextDecoder();
+  const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+  const lsLer = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  const lsGravar = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (_) { return false; } };
+  const SENHA_OK = /^[A-Za-z0-9_-]{16,64}$/;
+  const TOKEN_OK = /^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/;
+  function lerCfg() {
+    try { const c = JSON.parse(lsLer(K_CFG) || "null"); return c && SENHA_OK.test(c.k) ? { k: c.k, t: typeof c.t === "string" ? c.t : "" } : null; }
+    catch (_) { return null; }
+  }
+  const gravarCfg = (c) => lsGravar(K_CFG, c ? JSON.stringify(c) : null);
+  function lerPend() { try { return JSON.parse(lsLer(K_PEND) || "{}") || {}; } catch (_) { return {}; } }
+  const gravarPend = (p) => lsGravar(K_PEND, Object.keys(p).length ? JSON.stringify(p) : null);
+  const nPend = () => Object.keys(lerPend()).length;
+  function marcarPendentes(caminhos) {
+    if (!NV.ativo || !NV.token) return;
+    const p = lerPend(); for (const c of caminhos) p[c] = (p[c] || 0) + 1;
+    gravarPend(p); agendarEnvio();
+  }
+  function senhaDaHash() {
+    const m = /^#k=([A-Za-z0-9_-]{16,64})$/.exec(location.hash || "");
+    if (!m) return;
+    const ant = lerCfg();
+    gravarCfg({ k: m[1], t: ant && ant.k === m[1] ? ant.t : (ant ? ant.t : "") });
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (_) { /* ignora */ }
+  }
+
+  // cifra
+  function b64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+  function deB64(str) { const bin = atob(String(str || "").replace(/[^A-Za-z0-9+/=]/g, "")); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  const chavesCifra = new Map();
+  async function chaveCifra(sal, iter) {
+    const id = NV.segredo + "|" + b64(sal) + "|" + iter;
+    if (!chavesCifra.has(id)) {
+      const base = await crypto.subtle.importKey("raw", te.encode(NV.segredo), "PBKDF2", false, ["deriveKey"]);
+      chavesCifra.set(id, await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: sal, iterations: iter }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]));
+    }
+    return chavesCifra.get(id);
+  }
+  async function trancar(dados, sal) {
+    const corpo = te.encode(JSON.stringify({ app: APP, versao: 1, dados }));
+    sal = sal || crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const cif = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await chaveCifra(sal, ITER), corpo));
+    return { app: APP, formato: 1, atualizadoEm: new Date().toISOString(), compactado: "nenhum", kdf: { nome: "PBKDF2-SHA256", iteracoes: ITER, sal: b64(sal) }, iv: b64(iv), cifrado: b64(cif) };
+  }
+  async function destrancar(arq) {
+    if (!arq || arq.app !== APP || arq.formato !== 1 || !arq.kdf || !arq.iv || !arq.cifrado) throw { code: "formato" };
+    const sal = deB64(arq.kdf.sal);
+    let corpo;
+    try { corpo = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64(arq.iv) }, await chaveCifra(sal, Number(arq.kdf.iteracoes) || ITER), deB64(arq.cifrado))); }
+    catch (_) { throw { code: "senha" }; }
+    let obj; try { obj = JSON.parse(td.decode(corpo)); } catch (_) { throw { code: "formato" }; }
+    if (!obj || obj.app !== APP || !docsValidos(obj.dados)) throw { code: "formato" };
+    return { dados: obj.dados, sal };
+  }
+
+  // GitHub
+  function cabecalhos(comChave) { const c = { Accept: "application/vnd.github+json" }; if (comChave && NV.token) c.Authorization = "Bearer " + NV.token; return c; }
+  async function pedir(url, op) { try { return await fetch(url, op); } catch (_) { throw { code: "rede" }; } }
+  async function lerRemoto() {
+    let comChave = !!NV.token, res;
+    for (;;) {
+      res = await pedir(`${API}/contents/${ARQ}?ref=${RAMO}`, { headers: cabecalhos(comChave), cache: comChave ? "no-store" : "no-cache" });
+      if (res.status === 401 && comChave) throw { code: "chave" };
+      if (res.status === 403 && comChave) { comChave = false; continue; }
+      break;
+    }
+    if (res.status === 404) return { sha: null, dados: null };
+    let texto, sha = null;
+    if (res.status === 403 || res.status === 429) {
+      const r2 = await pedir(`https://raw.githubusercontent.com/${REPO.dono}/${REPO.nome}/${RAMO}/${ARQ}`, { cache: "no-cache" });
+      if (r2.status === 404) return { sha: null, dados: null };
+      if (!r2.ok) throw { code: "limite" };
+      texto = await r2.text();
+    } else {
+      if (!res.ok) throw { code: "http" };
+      const j = await res.json();
+      sha = j.sha || null;
+      if (j.encoding === "base64" && typeof j.content === "string" && j.content) texto = td.decode(deB64(j.content));
+      else {
+        const r3 = await pedir(`${API}/contents/${ARQ}?ref=${RAMO}`, { headers: { ...cabecalhos(comChave), Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
+        if (!r3.ok) throw { code: "http" };
+        texto = await r3.text();
+      }
+    }
+    let arq; try { arq = JSON.parse(texto); } catch (_) { throw { code: "formato" }; }
+    const { dados, sal } = await destrancar(arq);
+    return { sha, dados, sal, alteradoEm: arq.atualizadoEm || null };
+  }
+  async function gravarRemoto(arq, sha) {
+    const corpo = { message: "Atualiza as contas", content: b64(te.encode(JSON.stringify(arq))), branch: RAMO };
+    if (sha) corpo.sha = sha;
+    const res = await pedir(`${API}/contents/${ARQ}`, { method: "PUT", headers: { ...cabecalhos(true), "Content-Type": "application/json" }, body: JSON.stringify(corpo), cache: "no-store" });
+    if (res.ok) { const j = await res.json(); return { sha: (j && j.content && j.content.sha) || null }; }
+    let msg = ""; try { msg = String((await res.json()).message || ""); } catch (_) { /* sem corpo */ }
+    if (res.status === 401) throw { code: "chave" };
+    if (res.status === 409 || (res.status === 422 && /sha/i.test(msg))) return { conflito: true };
+    if ((res.status === 404 || res.status === 422) && /branch/i.test(msg)) return { semRamo: true };
+    if ((res.status === 403 || res.status === 429) && /rate limit/i.test(msg)) throw { code: "limite" };
+    if (res.status === 403 || res.status === 404) throw { code: "permissao" };
+    throw { code: "http" };
+  }
+  async function criarRamo() {
+    const r1 = await pedir(`${API}/git/ref/heads/main`, { headers: cabecalhos(true), cache: "no-store" });
+    if (r1.status === 401) throw { code: "chave" };
+    if (!r1.ok) throw { code: r1.status === 403 || r1.status === 404 ? "permissao" : "http" };
+    const base = (await r1.json()).object.sha;
+    const r2 = await pedir(`${API}/git/refs`, { method: "POST", headers: { ...cabecalhos(true), "Content-Type": "application/json" }, body: JSON.stringify({ ref: "refs/heads/" + RAMO, sha: base }) });
+    if (r2.status === 401) throw { code: "chave" };
+    if (!r2.ok && r2.status !== 422) throw { code: r2.status === 403 || r2.status === 404 ? "permissao" : "http" };
+  }
+
+  let filaNuvem = Promise.resolve();
+  function naFila(fn) { const p = filaNuvem.then(fn); filaNuvem = p.catch(() => {}); return p; }
+  function aplicar(remoto) {
+    const local = S.db.exportar(), pend = lerPend(), junto = { ...remoto };
+    for (const c of Object.keys(pend)) { if (c in local) junto[c] = local[c]; else delete junto[c]; }
+    const ks = new Set([...Object.keys(junto), ...Object.keys(local)]);
+    for (const k of ks) if (JSON.stringify(junto[k]) !== JSON.stringify(local[k])) { S.db.substituir(junto, { remoto: true }); return true; }
+    return false;
+  }
+  function perderChave() { NV.token = ""; gravarCfg({ k: NV.segredo, t: "" }); clearTimeout(NV.timerEnvio); S.readOnly = true; }
+  function erroNuvem(e) {
+    const code = (e && e.code) || "http";
+    NV.erro = code;
+    if ((code === "chave" || code === "permissao") && !NV.testando) perderChave();
+    return code;
+  }
+  function textoErroNuvem(code) {
+    switch (code) {
+      case "rede": return "Sem internet agora. Mostrando o que estava salvo neste celular" + (NV.token ? "; suas mudanças sobem quando a internet voltar." : ".");
+      case "senha": return "A senha deste link não abre as contas. Peça o link de novo.";
+      case "formato": return "As contas vieram num formato que o app não conhece. Recarregue a página.";
+      case "chave": return "A chave de edição deixou de funcionar (venceu ou foi apagada no GitHub). Cole uma chave nova em Ajustes → Compartilhamento.";
+      case "permissao": return `Essa chave não tem permissão para salvar. Ao criar a chave no GitHub, escolha o repositório ${REPO.nome} e, em Contents, “Read and write”.`;
+      case "limite": return "O GitHub pediu uma pausa. Tento de novo em alguns minutos.";
+      default: return "O GitHub não respondeu agora. Tento de novo daqui a pouco.";
+    }
+  }
+  function atualizarNuvemUI(completo) { if (completo) render(); else { desenharNuvemStatus(); desenharNuvem(); } }
+  function buscar() {
+    if (!NV.ativo || !S.db) return Promise.resolve();
+    return naFila(async () => {
+      const eraPronto = NV.pronto, eraLeitura = S.readOnly;
+      NV.buscando = true; desenharNuvemStatus();
+      try {
+        const rem = await lerRemoto();
+        if (rem.dados === null) NV.vazio = true;
+        else if (rem.sha && NV.velhos.has(rem.sha)) { /* o GitHub ainda devolve a versão anterior */ }
+        else { NV.vazio = false; if (rem.sha) NV.sha = rem.sha; NV.sal = rem.sal; NV.alteradoEm = rem.alteradoEm; aplicar(rem.dados); }
+        NV.erro = ""; NV.buscadoEm = Date.now();
+      } catch (e) { erroNuvem(e); NV.buscadoEm = Date.now(); }
+      finally { NV.buscando = false; NV.pronto = true; atualizarNuvemUI(!eraPronto || eraLeitura !== S.readOnly); }
+      if (NV.token && (nPend() || NV.vazio)) agendarEnvio(300);
+    });
+  }
+  function agendarEnvio(ms) {
+    if (!NV.ativo || !NV.token) return;
+    clearTimeout(NV.timerEnvio);
+    NV.timerEnvio = setTimeout(() => { enviar(); }, ms === undefined ? 2000 : ms);
+    desenharNuvemStatus();
+  }
+  function enviar(forcar) {
+    if (!NV.ativo || !NV.token || !S.db) return Promise.resolve(false);
+    clearTimeout(NV.timerEnvio);
+    return naFila(async () => {
+      if (!nPend() && !forcar && !NV.vazio) return true;
+      const eraLeitura = S.readOnly;
+      NV.enviando = true; desenharNuvemStatus();
+      try {
+        for (let tent = 0; tent < 5; tent++) {
+          const rem = await lerRemoto();
+          if (rem.sha && NV.velhos.has(rem.sha)) { await esperar(1000 * (tent + 1)); continue; }
+          const snap = lerPend(), local = S.db.exportar();
+          const junto = rem.dados === null ? { ...local } : { ...rem.dados };
+          for (const c of Object.keys(snap)) { if (c in local) junto[c] = local[c]; else delete junto[c]; }
+          const arq = await trancar(junto, rem.sal);
+          let r = await gravarRemoto(arq, rem.sha);
+          if (r.semRamo) { await criarRamo(); r = await gravarRemoto(arq, null); }
+          if (r.conflito || r.semRamo) { await esperar(800 * (tent + 1)); continue; }
+          if (rem.sha) NV.velhos.add(rem.sha);
+          NV.sha = r.sha; NV.sal = deB64(arq.kdf.sal); NV.alteradoEm = arq.atualizadoEm; NV.vazio = false;
+          const agora = lerPend(); for (const c of Object.keys(snap)) if (agora[c] === snap[c]) delete agora[c];
+          gravarPend(agora);
+          aplicar(junto);
+          NV.erro = ""; NV.buscadoEm = Date.now();
+          return true;
+        }
+        throw { code: "http" };
+      } catch (e) {
+        const code = erroNuvem(e);
+        if (NV.token && !NV.testando && (code === "rede" || code === "http" || code === "limite")) NV.timerEnvio = setTimeout(() => { enviar(); }, 30000);
+        return false;
+      } finally {
+        NV.enviando = false;
+        atualizarNuvemUI(eraLeitura !== S.readOnly);
+        if (NV.token && !NV.erro && nPend()) agendarEnvio(500);
+      }
+    });
+  }
+  async function salvarChave(valor) {
+    const t = String(valor || "").trim();
+    if (!TOKEN_OK.test(t)) { NV.msgChave = "Isso não parece uma chave do GitHub. Ela começa com github_pat_ (copie a chave inteira)."; desenharNuvem(); return; }
+    NV.token = t; NV.testando = true; NV.msgChave = ""; desenharNuvem();
+    const ok = await enviar(true);
+    NV.testando = false;
+    if (ok) { gravarCfg({ k: NV.segredo, t }); S.readOnly = false; NV.msgChave = "Pronto: este celular agora pode anotar e mudar as contas."; }
+    else { const code = NV.erro; NV.token = ""; NV.erro = ""; NV.msgChave = code === "chave" ? "O GitHub não aceitou essa chave. Confira se copiou ela inteira, ou crie outra." : textoErroNuvem(code); }
+    render();
+  }
+  function dadosLocaisAntigos() {
+    try { const d = JSON.parse(lsLer(K_LOCAL) || "{}"); return docsValidos(d) && Object.keys(d).some((k) => k.startsWith("meses/")) ? d : null; }
+    catch (_) { return null; }
+  }
+  function mesmosDados(a, b) {
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+  }
+  function linkCompartilhado() { return location.origin + location.pathname + "#k=" + NV.segredo; }
+  async function copiarLink() {
+    try { await navigator.clipboard.writeText(linkCompartilhado()); NV.copiou = true; setTimeout(() => { NV.copiou = false; desenharNuvem(); }, 2500); }
+    catch (_) { NV.mostrarLink = true; }
+    desenharNuvem();
+  }
+  const podeEnviarLink = () => typeof navigator.share === "function";
+  async function enviarLink() {
+    try { await navigator.share({ title: "Minhas contas", text: "Contas do mês (abre só por este link):", url: linkCompartilhado() }); }
+    catch (e) { if (!e || e.name !== "AbortError") copiarLink(); }
+  }
+  const b64url = (bytes) => b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  async function criarCompartilhamento(valor, mesmoAssim) {
+    const t = String(valor || "").trim();
+    if (!TOKEN_OK.test(t)) { NV.msgCriar = "Isso não parece uma chave do GitHub. Ela começa com github_pat_ (copie a chave inteira)."; desenharNuvem(); return; }
+    NV.criando = true; NV.msgCriar = ""; NV.confirmarCriar = false; NV.tokenCriar = t; desenharNuvem();
+    let indo = false;
+    try {
+      NV.token = t;
+      const res = await pedir(`${API}/contents/${ARQ}?ref=${RAMO}`, { headers: cabecalhos(true), cache: "no-store" });
+      if (res.status === 401) throw { code: "chave" };
+      let sha = null;
+      if (res.ok) sha = (await res.json()).sha || null;
+      else if (res.status !== 404) throw { code: res.status === 403 ? "permissao" : "http" };
+      if (sha && !mesmoAssim) { NV.confirmarCriar = true; return; }
+      const senha = b64url(crypto.getRandomValues(new Uint8Array(16)));
+      NV.segredo = senha;
+      const dados = S.db.exportar();
+      const arq = await trancar(dados, null);
+      let r = await gravarRemoto(arq, sha);
+      if (r.semRamo) { await criarRamo(); r = await gravarRemoto(arq, null); }
+      if (r.conflito || r.semRamo) throw { code: "http" };
+      gravarCfg({ k: senha, t }); lsGravar(K_CACHE, JSON.stringify(dados)); lsGravar(K_PEND, null);
+      try { sessionStorage.setItem(APP + ":linkNovo", "1"); } catch (_) { /* ignora */ }
+      indo = true; location.hash = "#ajustes"; location.reload();
+    } catch (e) {
+      const code = (e && e.code) || "http";
+      NV.msgCriar = code === "chave" ? "O GitHub não aceitou essa chave. Confira se copiou ela inteira, ou crie outra."
+        : code === "rede" ? "Sem internet agora. Tente de novo quando conectar." : textoErroNuvem(code);
+    } finally {
+      if (!indo) { NV.token = ""; NV.segredo = ""; NV.criando = false; desenharNuvem(); }
+    }
+  }
+  function abrirLinkColado(txt) {
+    const s = String(txt || "").trim();
+    const m = /#k=([A-Za-z0-9_-]{16,64})/.exec(s) || /^([A-Za-z0-9_-]{16,64})$/.exec(s);
+    if (!m) { NV.msgLink = "Não achei a senha nesse link. Copie o link inteiro (ele termina com #k= e umas letras)."; desenharNuvem(); return; }
+    const ant = lerCfg(); gravarCfg({ k: m[1], t: ant ? ant.t : "" });
+    location.reload();
+  }
+  function confirmarNuvem() {
+    const c = NV.confirmar; NV.confirmar = null;
+    if (c === "sair") { gravarCfg(null); lsGravar(K_CACHE, null); lsGravar(K_PEND, null); location.reload(); return; }
+    if (c === "tirar") { perderChave(); lsGravar(K_PEND, null); NV.msgChave = ""; NV.erro = ""; buscar(); }
+    if (c === "locais") { const d = dadosLocaisAntigos(); if (d && NV.token) { try { S.db.substituir(d); S.mesEscolhido = false; } catch (e) { erroEscrita(e); } } }
+    render();
+  }
+  function quando(iso) {
+    const d = iso ? new Date(iso) : null; if (!d || isNaN(d)) return "";
+    const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? "hoje às " + hora : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} às ${hora}`;
+  }
+  function desenharNuvemStatus() {
+    const el = $("#nuvem-status");
+    if (!NV.ativo || !S.db) { el.classList.add("hidden"); return; }
+    el.classList.remove("hidden");
+    const pend = nPend(), mudou = NV.alteradoEm ? " Última mudança: " + quando(NV.alteradoEm) + "." : "";
+    let txt;
+    if (NV.erro) txt = textoErroNuvem(NV.erro);
+    else if (!NV.pronto) txt = "Carregando as contas…";
+    else if (NV.vazio && !NV.token) txt = "Ainda não tem nada neste link.";
+    else if (NV.token) txt = NV.enviando || NV.testando ? "Salvando…" : pend ? "Salvando em instantes…" : "Tudo salvo." + mudou;
+    else txt = "Você está só vendo as contas." + mudou;
+    fill(el, h("span", { class: "nv-dot" + (NV.erro ? " bad" : NV.token ? " edit" : "") }), h("span", { class: "nv-txt", text: txt }),
+      !NV.token || NV.erro ? h("button", { type: "button", class: "btn pq", "data-act": "nuvem-atualizar", disabled: NV.buscando, text: NV.buscando ? "Atualizando…" : "Atualizar" }) : null);
+  }
+  function passosChave() {
+    return h("details", { class: "sem-linha" },
+      h("summary", null, h("span", { class: "s-left", text: "Como criar a chave no GitHub" })),
+      h("ol", { class: "passos" },
+        h("li", null, "Entre no GitHub e abra ", h("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank", rel: "noopener", text: "esta página" }), "."),
+        h("li", { text: "Dê um nome (ex.: Minhas contas) e escolha a validade." }),
+        h("li", { text: `Em “Repository access”, marque “Only select repositories” e escolha ${REPO.nome}.` }),
+        h("li", { text: "Em “Permissions”, abra “Contents” e escolha “Read and write”." }),
+        h("li", { text: "Toque em “Generate token”, copie a chave (começa com github_pat_) e cole aqui." })));
+  }
+  function desenharNuvem(forcar) {
+    const el = $("#nuvem");
+    if (!S.db || S.view !== "ajustes") return;
+    const pend = nPend();
+    const locais = NV.ativo && NV.token ? dadosLocaisAntigos() : null;
+    const temLocais = !!locais && !mesmosDados(locais, S.db.exportar());
+    const temDados = mesesComContas().length > 0;
+    const ass = JSON.stringify([NV.ativo, !!NV.token, NV.confirmar, NV.msgChave, NV.msgLink, NV.testando, NV.copiou, NV.mostrarLink, pend > 0, temLocais,
+      NV.criando, NV.msgCriar, NV.confirmarCriar, temDados]);
+    if (!forcar && ass === NV.assinatura) return;
+    NV.assinatura = ass;
+    if (!NV.ativo) {
+      fill(el, h("h2", { text: "Compartilhamento" }),
+        temDados ? h("details", { class: "sem-linha", id: "det-criar", open: NV.abrirCriar || NV.msgCriar || NV.criando || NV.confirmarCriar ? true : null },
+          h("summary", null, h("span", { class: "s-left", text: "Usar as contas em outro celular" })),
+          h("p", { class: "muted small", text: "Cria um link para abrir as mesmas contas em outro celular. Os dados vão para o GitHub trancados com uma senha que só existe no link: sem o link, ninguém lê." }),
+          NV.confirmarCriar ? h("div", { class: "card notice" },
+            h("p", { text: "Já existem contas compartilhadas neste app. Criar um link novo troca a senha, e o link antigo para de abrir." }),
+            h("div", { class: "controls" },
+              h("button", { type: "button", class: "btn primary", "data-act": "nuvem-criar-mesmo", text: "Criar link novo" }),
+              h("button", { type: "button", class: "btn", "data-act": "nuvem-criar-cancelar", text: "Cancelar" })))
+          : h("form", { class: "form-row", id: "form-criar" },
+            h("label", { class: "muted small full", for: "inp-chave-criar", text: "Chave de edição (criada no GitHub, começa com github_pat_)" }),
+            h("input", { type: "password", id: "inp-chave-criar", placeholder: "github_pat_…", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
+            h("button", { type: "submit", class: "btn primary", disabled: NV.criando, text: NV.criando ? "Criando…" : "Criar link" })),
+          NV.msgCriar ? h("p", { class: "small txt-erro", text: NV.msgCriar }) : null, passosChave()) : null,
+        h("details", { class: temDados ? null : "sem-linha", id: "det-link", open: NV.msgLink || !temDados ? true : null },
+          h("summary", null, h("span", { class: "s-left", text: "Abrir contas compartilhadas" })),
+          h("p", { class: "muted small", text: "Recebeu o link das contas? Abra o link direto ou cole ele aqui." }),
+          h("form", { class: "form-row", id: "form-link" },
+            h("input", { type: "text", id: "inp-link", placeholder: "Cole o link aqui", "aria-label": "Link das contas", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
+            h("button", { type: "submit", class: "btn", text: "Abrir" })),
+          NV.msgLink ? h("p", { class: "small txt-erro", text: NV.msgLink }) : null));
+      return;
+    }
+    let conf = null;
+    if (NV.confirmar) {
+      const perde = pend ? ` ${pend === 1 ? "Uma mudança que ainda não subiu se perde" : pend + " mudanças que ainda não subiram se perdem"}.` : "";
+      const txt = NV.confirmar === "sair" ? "Sair do compartilhamento? Este celular para de mostrar as contas do link e volta para as que ficam só nele." + perde
+        : NV.confirmar === "tirar" ? "Tirar a chave de edição deste celular? Ele passa a só ver as contas." + perde
+        : "Trocar as contas do link pelo que estava só neste celular? Quem tem o link passa a ver isso.";
+      conf = h("div", { class: "card notice" }, h("p", { text: txt }),
+        h("div", { class: "controls" },
+          h("button", { type: "button", class: "btn primary", "data-act": "nuvem-confirmar", text: NV.confirmar === "sair" ? "Sair" : NV.confirmar === "tirar" ? "Tirar a chave" : "Trocar" }),
+          h("button", { type: "button", class: "btn", "data-act": "nuvem-cancelar", text: "Cancelar" })));
+    }
+    fill(el, h("div", { class: "grupo-tit" }, h("h2", { text: "Compartilhamento" }), h("span", { class: "muted small", text: NV.token ? "este celular edita" : "este celular só vê" })),
+      h("p", { class: "muted small", text: NV.token
+        ? "O que você anota aqui aparece em qualquer celular que tenha o link. A cópia fica no GitHub, trancada com a senha do link."
+        : "Você vê as contas, e elas se atualizam sozinhas. Para anotar ou mudar, cole a chave de edição." }),
+      h("div", { class: "controls" },
+        podeEnviarLink() ? h("button", { type: "button", class: "btn", "data-act": "nuvem-enviar-link", text: "Enviar o link" }) : null,
+        h("button", { type: "button", class: "btn", "data-act": "nuvem-copiar", text: NV.copiou ? "Link copiado!" : "Copiar o link" })),
+      NV.mostrarLink ? h("input", { type: "text", class: "inp-link", readonly: true, value: linkCompartilhado(), "aria-label": "Link das contas" }) : null,
+      h("p", { class: "muted small", text: "Quem tiver o link vê tudo: mande só para quem pode ver." }),
+      !NV.token ? h("form", { class: "form-row", id: "form-chave" },
+        h("label", { class: "muted small full", for: "inp-chave", text: "Chave de edição (começa com github_pat_)" }),
+        h("input", { type: "password", id: "inp-chave", placeholder: "github_pat_…", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
+        h("button", { type: "submit", class: "btn primary", disabled: NV.testando, text: NV.testando ? "Conferindo…" : "Editar neste celular" })) : null,
+      !NV.token ? passosChave() : null,
+      NV.msgChave ? h("p", { class: "small" + (NV.token ? "" : " txt-erro"), text: NV.msgChave }) : null,
+      temLocais && !NV.confirmar ? h("div", { class: "controls" },
+        h("span", { class: "muted small", text: "Este celular tem contas de antes do compartilhamento." }),
+        h("button", { type: "button", class: "btn pq", "data-act": "nuvem-usar-locais", text: "Usar essas contas no link" })) : null,
+      conf,
+      !NV.confirmar ? h("div", { class: "controls" },
+        NV.token ? h("button", { type: "button", class: "btn pq", "data-act": "nuvem-tirar-chave", text: "Tirar a chave deste celular" }) : null,
+        h("button", { type: "button", class: "btn pq", "data-act": "nuvem-sair", text: "Sair do compartilhamento" })) : null);
+  }
+  function iniciarNuvem() {
+    buscar();
+    setInterval(() => { if (document.visibilityState === "visible") buscar(); }, 120000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") { if (Date.now() - NV.buscadoEm > 20000) buscar(); }
+      else if (NV.token && nPend()) enviar();
+    });
+    window.addEventListener("online", () => { buscar(); });
+  }
+
+  // ---------- eventos ----------
+  document.addEventListener("click", (ev) => {
+    if (ev.target.id === "folha-fundo") { fecharFolha(); return; }
+    const b = ev.target.closest("[data-act]"); if (!b || b.disabled) return;
+    const act = b.dataset.act, id = b.dataset.id;
+    if (act === "aba") { S.view = b.dataset.aba; try { history.replaceState(null, "", S.view === "contas" ? location.pathname : "#" + S.view); } catch (_) { /* ignora */ } render(); window.scrollTo({ top: 0 }); }
+    else if (act === "mes") { S.mes = somaMes(S.mes, Number(b.dataset.d)); S.mesEscolhido = true; S.abrirRenda = false; render(); }
+    else if (act === "nova") abrirFolha(null);
+    else if (act === "editar") abrirFolha(id);
+    else if (act === "pago") alternarPago(id);
+    else if (act === "fechar-folha") fecharFolha();
+    else if (act === "forma" && S.edit) { S.edit.forma = norm(S.edit.forma) === norm(b.dataset.forma) ? "" : b.dataset.forma; marcarForma(); }
+    else if (act === "apagar") apagarConta(id);
+    else if (act === "duplicar" && S.edit) { S.edit.id = null; $("#folha-tit").textContent = "Nova conta (cópia)"; $("#f-pago").checked = false; for (const x of document.querySelectorAll('[data-act="apagar"],[data-act="duplicar"]')) x.remove(); $("#form-conta .btn.primary").textContent = "Adicionar conta"; }
+    else if (act === "desfazer-apagar") desfazerApagar();
+    else if (act === "fechar-aviso") esconderAvisoBaixo();
+    else if (act === "copiar-anterior") copiarMesAnterior();
+    else if (act === "fechar-erro") { S.erroEscrita = ""; render(); }
+    else if (act === "tirar-cat") { S.cats = S.cats.filter((c) => c !== b.dataset.cat); salvarCats(); render(); }
+    else if (act === "backup-baixar") baixarBackup();
+    else if (act === "confirmar-restaurar") confirmarRestaurar();
+    else if (act === "cancelar-restaurar") { S.restaurar = null; S.erroBackup = ""; render(); }
+    else if (act === "nuvem-atualizar") buscar();
+    else if (act === "nuvem-copiar") copiarLink();
+    else if (act === "nuvem-enviar-link") enviarLink();
+    else if (act === "nuvem-sair") { NV.confirmar = "sair"; desenharNuvem(); }
+    else if (act === "nuvem-tirar-chave") { NV.confirmar = "tirar"; desenharNuvem(); }
+    else if (act === "nuvem-usar-locais") { NV.confirmar = "locais"; desenharNuvem(); }
+    else if (act === "nuvem-cancelar") { NV.confirmar = null; desenharNuvem(); }
+    else if (act === "nuvem-confirmar") confirmarNuvem();
+    else if (act === "nuvem-criar-mesmo") criarCompartilhamento(NV.tokenCriar, true);
+    else if (act === "nuvem-criar-cancelar") { NV.confirmarCriar = false; NV.tokenCriar = ""; desenharNuvem(); }
+  });
+  document.addEventListener("toggle", (e) => {
+    if (e.target && e.target.id === "det-criar") NV.abrirCriar = e.target.open;
+    else if (e.target && e.target.id === "det-renda") S.abrirRenda = e.target.open;
+  }, true);
+  document.addEventListener("change", (ev) => {
+    const t = ev.target;
+    if (t.id === "inp-backup") { const f = t.files && t.files[0]; if (f) lerBackup(f); t.value = ""; }
+    else if (t.id === "f-cat") { $("#campo-novacat").classList.toggle("hidden", t.value !== "__nova"); if (t.value === "__nova") $("#f-novacat").focus(); }
+    else if (t.id === "f-desc") completarPelaDescricao();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.edit) fecharFolha(); });
+  document.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const id = ev.target.id;
+    if (id === "form-chave") salvarChave($("#inp-chave").value);
+    else if (id === "form-link") abrirLinkColado($("#inp-link").value);
+    else if (id === "form-criar") criarCompartilhamento($("#inp-chave-criar").value, false);
+    else if (S.readOnly || !S.db) return;
+    else if (id === "form-conta") salvarFolha();
+    else if (id === "form-renda") salvarRenda();
+    else if (id === "form-cat") { const v = $("#inp-cat").value.trim().slice(0, 40); if (v && !S.cats.some((x) => norm(x) === norm(v))) { S.cats.push(v); salvarCats(); } render(); }
+  });
+
+  // ---------- início ----------
+  render();
+  (() => {
+    senhaDaHash();
+    const cfg = lerCfg();
+    if (cfg) { NV.ativo = true; NV.segredo = cfg.k; NV.token = cfg.t; }
+    try {
+      if (cfg && sessionStorage.getItem(APP + ":linkNovo")) {
+        sessionStorage.removeItem(APP + ":linkNovo");
+        NV.msgChave = "Link criado! Toque em “Enviar o link” (ou “Copiar o link”) e mande para quem vai usar. A chave de edição vai à parte.";
+      }
+    } catch (_) { /* ignora */ }
+    const db = criarBanco(cfg ? K_CACHE : K_LOCAL, marcarPendentes);
+    if (!db) { S.semDb = true; render(); return; }
+    S.db = db;
+    if (NV.ativo && !NV.token) S.readOnly = true;
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (_) { /* sem suporte */ }
+    db.ouvir(carregarDe);
+    if (NV.ativo) iniciarNuvem();
+  })();
+})();
+</script>
+</body>
+</html>
