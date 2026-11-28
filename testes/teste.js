@@ -90,8 +90,38 @@ function abrirRemoto(senha) {
   ok(await page.isVisible('text=R$ 1.550,50'), 'total de outubro');
   // vai para novembro e copia
   await page.click('[aria-label="Próximo mês"]');
-  await page.click('text=Copiar as contas de Outubro 2026');
-  await page.waitForSelector('text=Mercadinho Inventado');
+  await page.click('text=Trazer contas de Outubro 2026');
+  await page.waitForSelector('#form-copia');
+  ok((await page.textContent('#btn-copiar')).includes('Copiar 2 contas'), 'lista para copiar começa com todas marcadas');
+  await page.click('text=Desmarcar todas');
+  ok(await page.isDisabled('#btn-copiar'), 'sem nenhuma marcada não copia');
+  await page.click('label.ci-info:has-text("Aluguel Faz de Conta")');
+  ok((await page.textContent('#btn-copiar')).includes('Copiar 1 conta'), 'tocar no nome marca a conta');
+  await shot(page, '02a-copiar');
+  await page.click('#btn-copiar');
+  await page.waitForSelector('.ct-desc:has-text("Aluguel Faz de Conta")');
+  ok(!(await page.isVisible('.ct-desc:has-text("Mercadinho Inventado")')), 'só a conta marcada foi copiada');
+  // trazer a outra depois, com valor acertado
+  await page.click('text=+ Trazer contas de Outubro 2026');
+  ok((await page.textContent('#btn-copiar')).includes('Copiar 1 conta'), 'a que já está no mês vem desmarcada');
+  await page.fill('.copia-item:has-text("Mercadinho") .inp-copia', '350,50');
+  await page.click('#btn-copiar');
+  await page.waitForSelector('.ct-desc:has-text("Mercadinho Inventado")');
+  // botão voltar fecha a folha e não sai do app
+  await page.click('#fab');
+  await page.waitForSelector('#form-conta');
+  await page.goBack();
+  await page.waitForSelector('#form-conta', { state: 'detached' });
+  ok(page.url().startsWith('http://localhost') && await page.isVisible('text=Minhas contas'), 'voltar fecha a conta aberta e continua no app');
+  await page.click('.tab[data-aba="resumo"]');
+  await page.goBack();
+  await page.waitForSelector('.ct-desc:has-text("Aluguel Faz de Conta")');
+  ok(await page.isVisible('.tab[data-aba="contas"][aria-pressed="true"]'), 'voltar no Resumo leva para Contas');
+  // cancelar também não deixa entrada sobrando no histórico
+  await page.click('[aria-label="Editar Aluguel Faz de Conta"]');
+  await page.click('text=Cancelar');
+  await page.waitForSelector('#form-conta', { state: 'detached' });
+  ok(!(await page.evaluate(() => history.state && history.state.folha)), 'cancelar limpa o histórico');
   ok(await page.isVisible('text=venceu 05/11'), 'conta copiada com dia novo e aviso de vencida');
   ok(await page.isVisible('text=dia 30/11'), 'dia 31 vira 30 em novembro');
   // nova conta

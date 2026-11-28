@@ -107,6 +107,14 @@ header.top { display: grid; gap: 10px; }
 .fundo { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
 .folha { background: var(--bg); width: min(640px, 100%); max-height: 94vh; overflow-y: auto; border-radius: 18px 18px 0 0;
   padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; }
+.folha { animation: subir .18s ease-out; }
+@keyframes subir { from { transform: translateY(40px); opacity: .6; } to { transform: none; opacity: 1; } }
+.copia-item { display: grid; grid-template-columns: 28px minmax(0, 1fr) 104px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.copia-item:first-child { border-top: 0; }
+.copia-item .chk-copia { width: 24px; height: 24px; min-height: 0; accent-color: var(--accent); }
+.copia-item .ci-info { display: grid; gap: 1px; min-width: 0; cursor: pointer; }
+.copia-item .inp-copia { text-align: right; min-height: 42px; padding: 8px 10px; }
+.copia-item.fora .ci-info, .copia-item.fora .inp-copia { opacity: .45; }
 .campo { display: grid; gap: 5px; }
 .campo > span { font-size: 14px; font-weight: 600; }
 .dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -317,14 +325,55 @@ footer { font-size: 13px; color: var(--muted); }
     const m = docMes(a.mes); if (!m.contas.some((x) => x.id === a.conta.id)) m.contas.push(a.conta);
     S.apagada = null; salvarMes(a.mes, m); esconderAvisoBaixo();
   }
-  function copiarMesAnterior() {
+  // Abre a lista do mês anterior para escolher o que trazer (e acertar valores).
+  function abrirCopia() {
+    if (S.readOnly) return;
     const ant = somaMes(S.mes, -1), origem = S.meses.get(ant);
     if (!origem || !(origem.contas || []).length) return;
-    const m = docMes(S.mes);
-    for (const c of origem.contas) m.contas.push({ ...c, id: novoId(), data: moverData(c.data, 1), pago: false });
+    const jaTem = new Set(docMes(S.mes).contas.map((c) => norm(c.desc)));
+    S.edit = { copia: true, de: ant };
+    const linhas = ordenar(origem.contas).map((c) => {
+      const marcada = !jaTem.has(norm(c.desc)), dia = moverData(c.data, 1);
+      return h("li", { class: "copia-item" },
+        h("input", { type: "checkbox", class: "chk-copia", id: "cc-" + c.id, "data-id": c.id, checked: marcada, "aria-label": `Copiar ${c.desc}` }),
+        h("label", { class: "ci-info", for: "cc-" + c.id }, h("span", { class: "ct-desc", text: c.desc }),
+          h("span", { class: "ct-meta", text: `${dia ? "dia " + diaMes(dia) : "sem data"} · ${c.cat}${jaTem.has(norm(c.desc)) ? " · já está neste mês" : ""}` })),
+        h("input", { type: "text", class: "inp-copia", "data-id": c.id, inputmode: "decimal", value: valorCampo(c.valor), "aria-label": `Valor de ${c.desc}` }));
+    });
+    const folha = h("form", { class: "folha", id: "form-copia", role: "dialog", "aria-modal": "true", "aria-labelledby": "folha-tit", novalidate: true },
+      h("div", { class: "grupo-tit" }, h("h2", { id: "folha-tit", text: `Trazer de ${nomeMes(ant)}` }),
+        h("button", { type: "button", class: "btn pq", "data-act": "fechar-folha", text: "Cancelar" })),
+      h("p", { class: "muted small", text: `Marque as contas que se repetem em ${nomeMes(S.mes)}. Elas entram ainda sem pagar, com o dia passado para este mês. Se o valor mudou, acerte aqui mesmo.` }),
+      h("div", { class: "controls" },
+        h("button", { type: "button", class: "btn pq", "data-act": "copia-todas", "data-v": "1", text: "Marcar todas" }),
+        h("button", { type: "button", class: "btn pq", "data-act": "copia-todas", "data-v": "0", text: "Desmarcar todas" })),
+      h("ul", { class: "lista" }, linhas),
+      h("p", { class: "small txt-erro hidden", id: "f-erro" }),
+      h("div", { class: "folha-acoes" }, h("button", { type: "submit", class: "btn primary", id: "btn-copiar" })));
+    mostrarFolha(folha);
+    contarCopia();
+  }
+  function contarCopia() {
+    const n = document.querySelectorAll(".chk-copia:checked").length, b = $("#btn-copiar"); if (!b) return;
+    let soma = 0; for (const chk of document.querySelectorAll(".chk-copia:checked")) { const v = lerValor(document.querySelector(`.inp-copia[data-id="${chk.dataset.id}"]`).value); if (v > 0) soma += v; }
+    b.textContent = n ? `Copiar ${n} conta${n === 1 ? "" : "s"} · ${fmt(soma)}` : "Marque pelo menos uma conta";
+    b.disabled = !n;
+    for (const li of document.querySelectorAll(".copia-item")) li.classList.toggle("fora", !li.querySelector(".chk-copia").checked);
+  }
+  function salvarCopia() {
+    const e = S.edit; if (!e || !e.copia) return;
+    const origem = S.meses.get(e.de); if (!origem) return fecharFolha();
+    const m = docMes(S.mes); let n = 0;
+    for (const chk of document.querySelectorAll(".chk-copia:checked")) {
+      const c = origem.contas.find((x) => x.id === chk.dataset.id); if (!c) continue;
+      const v = lerValor(document.querySelector(`.inp-copia[data-id="${c.id}"]`).value);
+      if (!(v > 0)) { const el = $("#f-erro"); el.textContent = `Confira o valor de “${c.desc}”.`; el.classList.remove("hidden"); return; }
+      m.contas.push({ ...c, id: novoId(), data: moverData(c.data, 1), valor: v, pago: false }); n++;
+    }
+    if (!n) return;
     if (m.renda === null && typeof origem.renda === "number") m.renda = origem.renda;
-    salvarMes(S.mes, m);
-    avisoBaixo(`${origem.contas.length} contas copiadas de ${nomeMes(ant)}. Confira os valores que mudaram.`);
+    salvarMes(S.mes, m); fecharFolha();
+    avisoBaixo(`${n} conta${n === 1 ? " copiada" : "s copiadas"} de ${nomeMes(e.de)}.`);
   }
   function salvarRenda() {
     const r = lerValor($("#inp-renda").value), g = lerValor($("#inp-guardado").value);
@@ -377,11 +426,19 @@ footer { font-size: 13px; color: var(--muted); }
         h("button", { type: "submit", class: "btn primary", text: c ? "Salvar" : "Adicionar conta" }),
         c ? h("button", { type: "button", class: "btn perigo", "data-act": "apagar", "data-id": c.id, text: "Apagar" }) : null,
         c ? h("button", { type: "button", class: "btn", "data-act": "duplicar", "data-id": c.id, text: "Duplicar" }) : null));
-    const fundo = $("#folha-fundo");
-    fill(fundo, folha); fundo.classList.remove("hidden"); document.body.style.overflow = "hidden";
-    if (!c) setTimeout(() => { const i = $("#f-desc"); if (i) i.focus(); }, 50);
+    mostrarFolha(folha);
   }
-  function fecharFolha() { S.edit = null; const f = $("#folha-fundo"); f.classList.add("hidden"); fill(f); document.body.style.overflow = ""; }
+  // A folha ganha uma entrada no histórico: o botão voltar do celular fecha a folha em vez de sair do app.
+  function mostrarFolha(folha) {
+    const fundo = $("#folha-fundo"), jaAberta = !fundo.classList.contains("hidden");
+    fill(fundo, folha); fundo.classList.remove("hidden"); document.body.style.overflow = "hidden";
+    if (!jaAberta) { try { history.pushState({ ...(history.state || {}), folha: true }, ""); } catch (_) { /* ignora */ } }
+  }
+  function fecharFolha() {
+    if (history.state && history.state.folha) { try { history.back(); return; } catch (_) { /* segue */ } }
+    fecharFolhaJa();
+  }
+  function fecharFolhaJa() { S.edit = null; const f = $("#folha-fundo"); f.classList.add("hidden"); fill(f); document.body.style.overflow = ""; }
   function completarPelaDescricao() {
     const e = S.edit; if (!e || e.id) return;
     const c = conhecidas().get(norm($("#f-desc").value)); if (!c) return;
@@ -475,15 +532,16 @@ footer { font-size: 13px; color: var(--muted); }
       lista = h("div", { class: "card" },
         h("h2", { text: `Nenhuma conta em ${nomeMes(S.mes)}` }),
         S.readOnly ? h("p", { class: "muted", text: "Quando alguém anotar, aparece aqui." }) : h("p", { class: "muted", text: "Toque em “+ Nova conta” para anotar a primeira." }),
-        temAnt && !S.readOnly ? h("button", { type: "button", class: "btn primary", "data-act": "copiar-anterior", text: `Copiar as contas de ${nomeMes(ant)}` }) : null,
-        temAnt && !S.readOnly ? h("p", { class: "muted small", text: "Copia as contas fixas do mês passado, ainda sem pagar e com o dia passado para este mês. Depois é só acertar os valores." }) : null,
+        temAnt && !S.readOnly ? h("button", { type: "button", class: "btn primary", "data-act": "copiar-anterior", text: `Trazer contas de ${nomeMes(ant)}` }) : null,
+        temAnt && !S.readOnly ? h("p", { class: "muted small", text: "Você escolhe quais contas do mês passado se repetem e acerta os valores antes de copiar." }) : null,
         !algum && !S.readOnly && !NV.ativo ? h("div", { class: "controls" }, h("label", { class: "btn", for: "inp-backup", text: "Restaurar um backup" })) : null,
         S.restaurar || S.erroBackup ? blocoRestaurar() : null);
     } else {
       lista = h("div", { class: "card" },
         pend.length ? [h("div", { class: "grupo-tit" }, h("h2", { text: "A pagar" }), h("span", { class: "muted small num", text: fmt(t.falta) })), h("ul", { class: "lista" }, pend.map(item))] : h("p", { class: "muted", text: "Tudo pago neste mês. 🎉" }),
         pagas.length ? [h("div", { class: "grupo-tit", style: "margin-top:6px" }, h("h2", { text: "Pagas" }), h("span", { class: "muted small num", text: fmt(t.pago) })), h("ul", { class: "lista" }, pagas.map(item))] : null,
-        !S.readOnly ? h("p", { class: "muted small", text: "Toque no círculo para marcar como paga. Toque no nome para mudar ou apagar." }) : null);
+        !S.readOnly ? h("p", { class: "muted small", text: "Toque no círculo para marcar como paga. Toque no nome para mudar ou apagar." }) : null,
+        temAnt && !S.readOnly ? h("button", { type: "button", class: "btn pq", "data-act": "copiar-anterior", text: `+ Trazer contas de ${nomeMes(ant)}` }) : null);
     }
     fill(el, tiles, lista, t.n || t.renda !== null ? rendaCard : null);
   }
@@ -1016,7 +1074,7 @@ footer { font-size: 13px; color: var(--muted); }
     if (ev.target.id === "folha-fundo") { fecharFolha(); return; }
     const b = ev.target.closest("[data-act]"); if (!b || b.disabled) return;
     const act = b.dataset.act, id = b.dataset.id;
-    if (act === "aba") { S.view = b.dataset.aba; try { history.replaceState(null, "", S.view === "contas" ? location.pathname : "#" + S.view); } catch (_) { /* ignora */ } render(); window.scrollTo({ top: 0 }); }
+    if (act === "aba") irPara(b.dataset.aba);
     else if (act === "mes") { S.mes = somaMes(S.mes, Number(b.dataset.d)); S.mesEscolhido = true; S.abrirRenda = false; render(); }
     else if (act === "nova") abrirFolha(null);
     else if (act === "editar") abrirFolha(id);
@@ -1027,7 +1085,8 @@ footer { font-size: 13px; color: var(--muted); }
     else if (act === "duplicar" && S.edit) { S.edit.id = null; $("#folha-tit").textContent = "Nova conta (cópia)"; $("#f-pago").checked = false; for (const x of document.querySelectorAll('[data-act="apagar"],[data-act="duplicar"]')) x.remove(); $("#form-conta .btn.primary").textContent = "Adicionar conta"; }
     else if (act === "desfazer-apagar") desfazerApagar();
     else if (act === "fechar-aviso") esconderAvisoBaixo();
-    else if (act === "copiar-anterior") copiarMesAnterior();
+    else if (act === "copiar-anterior") abrirCopia();
+    else if (act === "copia-todas") { for (const c of document.querySelectorAll(".chk-copia")) c.checked = b.dataset.v === "1"; contarCopia(); }
     else if (act === "fechar-erro") { S.erroEscrita = ""; render(); }
     else if (act === "tirar-cat") { S.cats = S.cats.filter((c) => c !== b.dataset.cat); salvarCats(); render(); }
     else if (act === "backup-baixar") baixarBackup();
@@ -1053,6 +1112,26 @@ footer { font-size: 13px; color: var(--muted); }
     if (t.id === "inp-backup") { const f = t.files && t.files[0]; if (f) lerBackup(f); t.value = ""; }
     else if (t.id === "f-cat") { $("#campo-novacat").classList.toggle("hidden", t.value !== "__nova"); if (t.value === "__nova") $("#f-novacat").focus(); }
     else if (t.id === "f-desc") completarPelaDescricao();
+    else if (t.classList.contains("chk-copia")) contarCopia();
+  });
+  document.addEventListener("input", (ev) => { if (ev.target.classList && ev.target.classList.contains("inp-copia")) contarCopia(); });
+  // Abas: Resumo e Ajustes ficam no histórico por cima de Contas, então "voltar" leva para Contas.
+  const ABAS = ["contas", "resumo", "ajustes"];
+  function irPara(aba) {
+    if (!ABAS.includes(aba) || aba === S.view) return;
+    const st = history.state || {};
+    try {
+      if (aba === "contas") { if (st.aba && st.aba !== "contas") { history.back(); return; } history.replaceState({}, "", location.pathname); }
+      else if (st.aba && st.aba !== "contas") history.replaceState({ aba }, "", "#" + aba);
+      else history.pushState({ aba }, "", "#" + aba);
+    } catch (_) { /* ignora */ }
+    S.view = aba; render(); window.scrollTo({ top: 0 });
+  }
+  window.addEventListener("popstate", (ev) => {
+    const st = ev.state || {};
+    if (!st.folha && !$("#folha-fundo").classList.contains("hidden")) fecharFolhaJa();
+    const aba = ABAS.includes(st.aba) ? st.aba : "contas";
+    if (aba !== S.view) { S.view = aba; render(); window.scrollTo({ top: 0 }); }
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.edit) fecharFolha(); });
   document.addEventListener("submit", (ev) => {
@@ -1063,6 +1142,7 @@ footer { font-size: 13px; color: var(--muted); }
     else if (id === "form-criar") criarCompartilhamento($("#inp-chave-criar").value, false);
     else if (S.readOnly || !S.db) return;
     else if (id === "form-conta") salvarFolha();
+    else if (id === "form-copia") salvarCopia();
     else if (id === "form-renda") salvarRenda();
     else if (id === "form-cat") { const v = $("#inp-cat").value.trim().slice(0, 40); if (v && !S.cats.some((x) => norm(x) === norm(v))) { S.cats.push(v); salvarCats(); } render(); }
   });
