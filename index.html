@@ -151,9 +151,21 @@ summary .s-left { flex: 1; }
 .aviso-baixo .ab-txt { flex: 1; min-width: 0; }
 .aviso-baixo button { font: 800 15px/1 var(--font-b); background: transparent; color: var(--bg); border: 0; padding: 10px; min-height: 42px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 footer { font-size: 13px; color: var(--muted); }
-@media (min-width: 560px) { .tiles { grid-template-columns: repeat(4, 1fr); } .tile.grande { grid-column: span 4; } }
+@media (min-width: 560px) { html:not(.celular) .tiles { grid-template-columns: repeat(4, 1fr); } html:not(.celular) .tile.grande { grid-column: span 4; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
+<script>
+  // Celular com "Site para computador" ligado: a página abre com ~980 px e tudo fica minúsculo. Aqui o app volta ao tamanho do celular.
+  (function () {
+    function ajustar() {
+      var r = document.documentElement, w = Math.min(screen.width, screen.height), iw = window.innerWidth;
+      var toque = "ontouchstart" in window || navigator.maxTouchPoints > 0;
+      if (toque && w <= 560 && iw > w * 1.3) { r.classList.add("celular"); r.style.zoom = (iw / Math.min(screen.width, iw)).toFixed(3); }
+      else { r.classList.remove("celular"); r.style.zoom = ""; }
+    }
+    ajustar(); window.addEventListener("resize", ajustar);
+  })();
+</script>
 </head>
 <body>
 <div class="wrap">
