@@ -26,7 +26,8 @@ const backup = { app: 'despesas-mensais', versao: 1, exportadoEm: '2026-11-01T10
 fs.writeFileSync(DIR + '/minhas-contas-backup-teste.json', JSON.stringify(backup));
 
 // GitHub simulado
-const R = { existe: false, sha: null, texto: null, ramo: false, puts: 0 };
+// arquivos da branch "dados": { nome: { texto, sha } }
+const R = { arq: {}, ramo: false, puts: 0 };
 const novoSha = () => crypto.randomBytes(20).toString('hex');
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept', 'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS' };
 const json = (route, status, obj) => route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
@@ -35,24 +36,34 @@ async function api(route) {
   if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
   const tok = (req.headers()['authorization'] || '').replace(/^Bearer /, '');
   if (tok && tok !== TOK_BOM) return json(route, 401, { message: 'Bad credentials' });
-  if (p === REPO + '/contents/dados.json' && m === 'GET') {
-    if (!R.ramo || !R.existe) return json(route, 404, { message: 'Not Found' });
-    return json(route, 200, { sha: R.sha, encoding: 'base64', content: Buffer.from(R.texto).toString('base64') });
+  const mc = /\/contents\/([a-z0-9.-]+\.json)$/.exec(p);
+  if (mc && p.startsWith(REPO) && m === 'GET') {
+    const a = R.arq[mc[1]];
+    if (!R.ramo || !a) return json(route, 404, { message: 'Not Found' });
+    return json(route, 200, { sha: a.sha, encoding: 'base64', content: Buffer.from(a.texto).toString('base64') });
   }
-  if (p === REPO + '/contents/dados.json' && m === 'PUT') {
+  if (mc && p.startsWith(REPO) && m === 'PUT') {
     if (!tok) return json(route, 401, { message: 'Requires authentication' });
-    const body = JSON.parse(req.postData());
+    const body = JSON.parse(req.postData()), a = R.arq[mc[1]];
     if (!R.ramo) return json(route, 404, { message: 'Branch dados not found' });
-    if (R.existe && body.sha !== R.sha) return json(route, 409, { message: 'does not match' });
-    R.texto = Buffer.from(body.content, 'base64').toString('utf8'); R.sha = novoSha(); R.existe = true; R.puts++;
-    return json(route, 200, { content: { sha: R.sha } });
+    if (a && body.sha !== a.sha) return json(route, 409, { message: 'does not match' });
+    if (!a && body.sha) return json(route, 409, { message: 'does not match' });
+    R.arq[mc[1]] = { texto: Buffer.from(body.content, 'base64').toString('utf8'), sha: novoSha() }; R.puts++;
+    return json(route, 200, { content: { sha: R.arq[mc[1]].sha } });
   }
   if (p === REPO + '/git/ref/heads/main') return json(route, 200, { object: { sha: novoSha() } });
   if (p === REPO + '/git/refs' && m === 'POST') { R.ramo = true; return json(route, 201, {}); }
   return json(route, 404, { message: 'simulação: ' + m + ' ' + p });
 }
-function abrirRemoto(senha) {
-  const arq = JSON.parse(R.texto);
+function trancarNode(dados, senha) {
+  const sal = crypto.randomBytes(16), iv = crypto.randomBytes(12);
+  const chave = crypto.pbkdf2Sync(senha, sal, 100000, 32, 'sha256');
+  const c = crypto.createCipheriv('aes-256-gcm', chave, iv);
+  const cif = Buffer.concat([c.update(JSON.stringify({ app: 'despesas-mensais', versao: 1, dados }), 'utf8'), c.final(), c.getAuthTag()]);
+  return JSON.stringify({ app: 'despesas-mensais', formato: 1, atualizadoEm: new Date().toISOString(), compactado: 'nenhum', kdf: { nome: 'PBKDF2-SHA256', iteracoes: 100000, sal: sal.toString('base64') }, iv: iv.toString('base64'), cifrado: cif.toString('base64') });
+}
+function abrirRemoto(senha, nome) {
+  const arq = JSON.parse(R.arq[nome].texto);
   const chave = crypto.pbkdf2Sync(senha, Buffer.from(arq.kdf.sal, 'base64'), arq.kdf.iteracoes, 32, 'sha256');
   const cif = Buffer.from(arq.cifrado, 'base64'), iv = Buffer.from(arq.iv, 'base64');
   const d = crypto.createDecipheriv('aes-256-gcm', chave, iv); d.setAuthTag(cif.subarray(cif.length - 16));
@@ -174,25 +185,34 @@ function abrirRemoto(senha) {
 
   // ----- compartilhamento -----
   await page.click('.tab[data-aba="ajustes"]');
-  await page.click('text=Usar as contas em outro celular');
-  await page.fill('#inp-chave-criar', TOK_RUIM);
-  await page.click('text=Criar link');
+  // o caderno "Vanesca e Denilson" (no app real é o dados.json, que já existe) — aqui ele é criado por um celular antigo
+  R.ramo = true;
+  const senhaCasa = 'SenhaDaCasaInventada123';
+  R.arq['dados.json'] = { texto: trancarNode({ 'meses/2026-11': { renda: null, guardado: 0, contas: [{ id: 'z1', data: '2026-11-10', desc: 'Luz Inventada', cat: 'Casa', forma: 'Pix', valor: 200, obs: '', pago: false }] } }, senhaCasa), sha: novoSha() };
+  await page.fill('#inp-cad-nome', 'Lan');
+  await page.fill('#inp-cad-chave', TOK_RUIM);
+  await page.click('#form-cad button[type=submit]');
   await page.waitForSelector('text=O GitHub não aceitou essa chave');
-  ok(true, 'chave errada recusada');
-  await page.fill('#inp-chave-criar', TOK_BOM);
-  await page.click('text=Criar link');
+  ok(await page.inputValue('#inp-cad-nome') === 'Lan', 'chave errada recusada, e o nome digitado continua lá');
+  await page.fill('#inp-cad-chave', TOK_BOM);
+  await page.click('#form-cad button[type=submit]');
   await page.waitForSelector('text=Link criado!');
   await page.waitForSelector('text=Tudo salvo.');
-  const senha = JSON.parse(await page.evaluate(() => localStorage.getItem('despesas-mensais:compartilhar'))).k;
-  let rem = abrirRemoto(senha);
-  ok(rem.dados['meses/2026-11'].contas.length === 3, 'subiu cifrado e abre com a senha do link');
-  ok(!R.texto.includes('Farmácia'), 'no GitHub não aparece texto aberto');
+  const lista1 = JSON.parse(await page.evaluate(() => localStorage.getItem('despesas-mensais:cadernos')));
+  const cadLan = lista1.lista.find((c) => c.f === lista1.ativo), senha = cadLan.k, ARQ_LAN = 'caderno-' + cadLan.f + '.json';
+  ok(cadLan.nome === 'Lan' && cadLan.f !== 'dados' && !!R.arq[ARQ_LAN], 'caderno novo vai para um arquivo próprio (' + ARQ_LAN + ')');
+  ok(abrirRemoto(senhaCasa, 'dados.json').dados['meses/2026-11'].contas.length === 1, 'o caderno da casa (dados.json) não foi mexido');
+  let rem = abrirRemoto(senha, ARQ_LAN);
+  ok(rem.dados['meses/2026-11'].contas.length === 3 && rem.dados['config/caderno'].nome === 'Lan', 'subiu cifrado e abre com a senha do link');
+  ok(!R.arq[ARQ_LAN].texto.includes('Farmácia'), 'no GitHub não aparece texto aberto');
+  ok(await page.textContent('#titulo') === 'Contas: Lan', 'o nome do caderno aparece no topo');
+  const linkLan = await page.evaluate(() => { const L = JSON.parse(localStorage.getItem('despesas-mensais:cadernos')); const c = L.lista.find((x) => x.f === L.ativo); return '#k=' + c.k + '&f=' + c.f; });
   await shot(page, '05-compartilhado');
 
   // segundo celular: só o link
   const b = await novo();
   await b.page.clock.setFixedTime(new Date('2026-11-15T12:00:00-03:00'));
-  await b.page.goto(BASE + '#k=' + senha);
+  await b.page.goto(BASE + linkLan);
   await b.page.waitForSelector('.ct-desc:has-text("Farmácia Imaginária")');
   ok(await b.page.isVisible('text=Você está só vendo'), 'só com o link: só vê');
   ok(await b.page.isHidden('#fab'), 'só com o link: sem botão de nova conta');
@@ -208,8 +228,8 @@ function abrirRemoto(senha) {
   await b.page.fill('#f-valor', '120');
   await b.page.click('text=Adicionar conta');
   await b.page.waitForSelector('text=Tudo salvo.', { timeout: 15000 });
-  rem = abrirRemoto(senha);
-  ok(rem.dados['meses/2026-11'].contas.some((c) => c.desc === 'Gás de Mentira'), 'celular com chave grava no GitHub');
+  rem = abrirRemoto(senha, ARQ_LAN);
+  ok(rem.dados['meses/2026-11'].contas.some((c) => c.desc === 'Gás de Mentira'), 'celular com chave grava no GitHub, no arquivo do caderno');
   await shot(b.page, '06-segundo');
   // primeiro celular recebe
   await page.click('.tab[data-aba="contas"]');
@@ -218,6 +238,56 @@ function abrirRemoto(senha) {
   await page.reload();
   await page.waitForSelector('.ct-desc:has-text("Gás de Mentira")', { timeout: 15000 });
   ok(true, 'o outro celular vê a conta nova');
+
+  // celular antigo da sogra: guardava o link no formato de antes e continua abrindo o caderno da casa
+  const c3 = await novo();
+  await c3.page.clock.setFixedTime(new Date('2026-11-15T12:00:00-03:00'));
+  await c3.page.addInitScript(([k]) => { if (!sessionStorage.getItem('ja')) { sessionStorage.setItem('ja', '1'); localStorage.setItem('despesas-mensais:compartilhar', JSON.stringify({ k, t: '' })); } }, [senhaCasa]);
+  await c3.page.goto(BASE);
+  await c3.page.waitForSelector('.ct-desc:has-text("Luz Inventada")');
+  ok(await c3.page.isVisible('text=Você está só vendo'), 'formato antigo do link: abre o caderno da casa (dados.json)');
+  // ela abre também o caderno do Lan pelo link: os dois ficam no seletor
+  await c3.page.goto(BASE + linkLan); await c3.page.reload();
+  await c3.page.waitForSelector('.ct-desc:has-text("Gás de Mentira")');
+  ok(await c3.page.isVisible('#sel-caderno'), 'com dois cadernos no celular aparece o seletor');
+  await c3.page.selectOption('#sel-caderno', 'dados');
+  await c3.page.waitForSelector('.ct-desc:has-text("Luz Inventada")');
+  ok(!(await c3.page.isVisible('.ct-desc:has-text("Gás de Mentira")')), 'trocar de caderno mostra só as contas dele');
+
+  // a parte do cartão entra sozinha nas contas (lida do Fatura a dois neste mesmo celular)
+  const fatura = {
+    'config/pessoas': { dona: 'ela', lista: [{ id: 'ele', nome: 'Lan' }, { id: 'ela', nome: 'Noiva' }, { id: 'p-vera', nome: 'Vera' }] },
+    'config/cartoes': { lista: [{ id: 'cartao-da-mae', nome: 'Cartão da mãe', dona: 'p-vera', diaVenc: 10 }] },
+    'faturas/2026-11-11': { vencimento: '2026-11-11', linhas: [
+      { i: 0, data: '2026-10-20', desc: 'Uber Inventado', valor: 30, tipo: 'compra', dono: 'ele' },
+      { i: 1, data: '2026-10-21', desc: 'Jantar Inventado', valor: 100, tipo: 'compra', dono: 'dividir', divisao: ['ele', 'ela'], partes: { ele: 70, ela: 30 } },
+      { i: 2, data: '2026-10-22', desc: 'Pagamento recebido', valor: -50, tipo: 'pagamento', pagoPor: 'ele' } ] },
+    'faturas/cartao-da-mae~2026-11': { cartao: 'cartao-da-mae', vencimento: '2026-11-10', linhas: [
+      { i: 0, data: '2026-11-02', desc: 'Camisa Inventada', valor: 80, tipo: 'compra', dono: 'ela' } ] } };
+  await page.evaluate((f) => localStorage.setItem('fatura-a-dois:v1', JSON.stringify(f)), fatura);
+  await page.click('.tab[data-aba="ajustes"]');
+  await page.click('#det-caderno summary');
+  await page.selectOption('#sel-pessoa-fatura', 'ele');
+  await page.click('.tab[data-aba="contas"]');
+  await page.waitForSelector('.ct-desc:has-text("Nubank: sua parte")');
+  const linhaNu = await page.textContent('.conta:has-text("Nubank: sua parte")');
+  ok(/R\$\s?100,00/.test(linhaNu) && /devolveu R\$\s?50,00, falta R\$\s?50,00/.test(linhaNu) && /do Fatura a dois/.test(linhaNu), 'cartão: a parte do Lan (30 + 70 do jantar) aparece, com o que já devolveu');
+  ok(!(await page.isVisible('.ct-desc:has-text("Cartão da mãe")')), 'cartão: só aparece o cartão em que ele tem parte');
+  await page.click('[aria-label="Marcar como paga: Nubank: sua parte"]');
+  await page.waitForSelector('[aria-label="Desmarcar como paga: Nubank: sua parte"]');
+  ok(true, 'cartão: dá para marcar a parte do cartão como paga');
+  await shot(page, '07-cartao');
+  rem = abrirRemoto(senha, ARQ_LAN);
+  await page.waitForSelector('text=Tudo salvo.', { timeout: 15000 });
+  rem = abrirRemoto(senha, ARQ_LAN);
+  ok(rem.dados['config/caderno'].pessoaFatura === 'ele' && rem.dados['meses/2026-11'].cartaoPago['cartao:2026-11-11'] === true, 'cartão: a escolha e o "paga" vão para o GitHub; os valores do cartão não');
+  ok(!JSON.stringify(rem.dados).includes('Uber Inventado'), 'cartão: as compras do cartão não são copiadas para as contas');
+  // a dona do cartão vê a fatura inteira e quem deve
+  await page.click('.tab[data-aba="ajustes"]');
+  await page.selectOption('#sel-pessoa-fatura', 'p-vera');
+  await page.click('.tab[data-aba="contas"]');
+  await page.waitForSelector('.ct-desc:has-text("Fatura Cartão da mãe")');
+  ok(/R\$\s?80,00/.test(await page.textContent('.conta:has-text("Fatura Cartão da mãe")')) && /a receber: Noiva R\$\s?80,00/.test(await page.textContent('.conta:has-text("Fatura Cartão da mãe")')), 'cartão: a dona vê a fatura inteira e quanto cada um deve');
 
   ok(erros.length === 0, 'sem erros no console' + (erros.length ? ': ' + erros.join(' | ') : ''));
   await browser.close(); srv.kill();

@@ -95,6 +95,9 @@ header.top { display: grid; gap: 10px; }
 .ct-val { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .conta.paga .ct-desc, .conta.paga .ct-val { color: var(--muted); }
 .conta.paga .ct-desc { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.ct-tag { display: inline-block; margin-left: 6px; font-size: 11.5px; font-weight: 700; color: var(--accent); border: 1px solid currentColor; border-radius: 99px; padding: 0 7px; }
+.sel-cad { display: flex; gap: 8px; align-items: center; }
+.sel-cad select { flex: 1; }
 .grupo-tit { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 
 /* botão flutuante */
@@ -179,9 +182,11 @@ footer { font-size: 13px; color: var(--muted); }
 <div class="wrap">
   <header class="top">
     <div>
-      <h1>Minhas contas</h1>
+      <h1 id="titulo">Minhas contas</h1>
       <p class="muted small">Anote as despesas do mês e veja quanto sobra.</p>
     </div>
+    <label class="sel-cad hidden" id="sel-cad-wrap"><span class="muted small">Caderno</span>
+      <select id="sel-caderno" aria-label="Trocar de caderno de contas"></select></label>
     <div class="mesnav" id="mesnav">
       <button type="button" data-act="mes" data-d="-1" aria-label="Mês anterior">‹</button>
       <div class="mes" id="mes-nome" aria-live="polite"></div>
@@ -237,7 +242,7 @@ footer { font-size: 13px; color: var(--muted); }
     db: null, readOnly: false, semDb: false, carregou: false,
     meses: new Map(), cats: CATS_PADRAO.slice(), mes: null, mesEscolhido: false,
     view: ["#resumo", "#ajustes"].includes(location.hash) ? location.hash.slice(1) : "contas",
-    edit: null, restaurar: null, erroBackup: "", erroEscrita: "", apagada: null, abrirRenda: false,
+    caderno: {}, edit: null, restaurar: null, erroBackup: "", erroEscrita: "", apagada: null, abrirRenda: false,
   };
 
   // ---------- datas e valores ----------
@@ -275,7 +280,8 @@ footer { font-size: 13px; color: var(--muted); }
       id: String(c.id || novoId()), data: /^\d{4}-\d{2}-\d{2}$/.test(c.data || "") ? c.data : "", desc: String(c.desc || "").slice(0, 120),
       cat: String(c.cat || "Outros").slice(0, 40), forma: String(c.forma || "").slice(0, 20), valor: Number(c.valor) || 0,
       obs: String(c.obs || "").slice(0, 300), pago: !!c.pago })) : [];
-    return { renda: x && typeof x.renda === "number" ? x.renda : null, guardado: Number(x && x.guardado) || 0, contas, atualizadoEm: (x && x.atualizadoEm) || null };
+    const cp = x && x.cartaoPago && typeof x.cartaoPago === "object" ? Object.fromEntries(Object.entries(x.cartaoPago).filter(([k]) => /^cartao:/.test(k)).map(([k, v]) => [k, !!v])) : null;
+    return { renda: x && typeof x.renda === "number" ? x.renda : null, guardado: Number(x && x.guardado) || 0, contas, ...(cp ? { cartaoPago: cp } : {}), atualizadoEm: (x && x.atualizadoEm) || null };
   }
   function salvarMes(id, m) {
     if (S.readOnly || !S.db) return;
@@ -292,11 +298,12 @@ footer { font-size: 13px; color: var(--muted); }
     S.erroEscrita = e && e.code === "quota_exceeded" ? "O celular está sem espaço para guardar. Faça um backup e libere espaço." : "Não deu para salvar agora. Tente de novo.";
     render();
   }
-  function totais(m) {
+  function totais(m, mes) {
+    const lista = todasContas(m, mes || S.mes);
     let total = 0, pago = 0, credito = 0;
-    for (const c of m.contas) { total += c.valor; if (c.pago) pago += c.valor; if (norm(c.forma) === "credito") credito += c.valor; }
+    for (const c of lista) { total += c.valor; if (c.pago) pago += c.valor; if (norm(c.forma) === "credito") credito += c.valor; }
     const renda = typeof m.renda === "number" ? m.renda : null;
-    return { total, pago, falta: total - pago, credito, renda, guardado: m.guardado || 0, saldo: renda === null ? null : renda - total - (m.guardado || 0), n: m.contas.length };
+    return { total, pago, falta: total - pago, credito, renda, guardado: m.guardado || 0, saldo: renda === null ? null : renda - total - (m.guardado || 0), n: lista.length, lista };
   }
   function ordenar(contas) {
     return contas.slice().sort((a, b) => (a.data || "9999") < (b.data || "9999") ? -1 : (a.data || "9999") > (b.data || "9999") ? 1 : a.desc.localeCompare(b.desc, "pt-BR"));
@@ -309,9 +316,91 @@ footer { font-size: 13px; color: var(--muted); }
     return mapa;
   }
 
+  // ---------- contas do cartão: a parte de cada um, lida do app Fatura a dois neste mesmo celular ----------
+  // Os dois apps estão no mesmo endereço (francwrlanh19-ai.github.io), então este app consegue ler o que o Fatura a dois guardou aqui.
+  function lerFatura() {
+    try {
+      const cfg = JSON.parse(lsLer("fatura-a-dois:compartilhar") || "null");
+      const d = JSON.parse(lsLer(cfg && cfg.k ? "fatura-a-dois:compartilhado" : "fatura-a-dois:v1") || "null");
+      return d && typeof d === "object" && Object.keys(d).some((k) => k.startsWith("faturas/")) ? d : null;
+    } catch (_) { return null; }
+  }
+  function pessoasFatura(fd) {
+    const p = fd["config/pessoas"];
+    if (p && Array.isArray(p.lista) && p.lista.length) return { lista: p.lista.map((x) => ({ id: String(x.id), nome: String(x.nome || x.id) })), dona: p.dona || "ela" };
+    const n = fd["config/nomes"] || {};
+    return { lista: [{ id: "ele", nome: n.ele || "Ele" }, { id: "ela", nome: n.ela || "Ela" }], dona: "ela" };
+  }
+  function mesDaFatura(f) {
+    if (/^\d{4}-\d{2}/.test(f.vencimento || "")) return f.vencimento.slice(0, 7);
+    const max = (f.linhas || []).map((l) => l.data).filter(Boolean).sort().pop();
+    return max ? somaMes(max.slice(0, 7), 1) : null;
+  }
+  function partesLinha(l, P) {
+    if (l.dono === "dividir") {
+      const div = Array.isArray(l.divisao) && l.divisao.length ? l.divisao : P.lista.slice(0, 2).map((p) => p.id);
+      const pt = l.partes;
+      if (pt && typeof pt === "object") {
+        const ks = Object.keys(pt), soma = ks.reduce((a, k) => a + (Number(pt[k]) || 0), 0);
+        if (ks.length && ks.every((k) => div.includes(k)) && Math.abs(soma - l.valor) < 0.011) return ks.map((k) => [k, Number(pt[k]) || 0]);
+      }
+      return div.map((q) => [q, l.valor / div.length]);
+    }
+    return l.dono ? [[l.dono, l.valor]] : [];
+  }
+  const r2 = (v) => Math.round(v * 100) / 100;
+  function contasDoCartao(mes) {
+    const pid = S.caderno.pessoaFatura; if (!pid) return [];
+    const fd = lerFatura(); if (!fd) return [];
+    const P = pessoasFatura(fd);
+    const cartoes = fd["config/cartoes"] && Array.isArray(fd["config/cartoes"].lista) ? fd["config/cartoes"].lista : [];
+    const nomeP = (id) => (P.lista.find((p) => p.id === id) || {}).nome || id;
+    const out = [];
+    for (const k of Object.keys(fd).sort()) {
+      if (!k.startsWith("faturas/")) continue;
+      const f = fd[k], fid = k.slice(8);
+      if (!f || !Array.isArray(f.linhas) || mesDaFatura(f) !== mes) continue;
+      const cid = fid.includes("~") ? fid.split("~")[0] : "nubank";
+      const c = cid === "nubank" ? { nome: "Nubank", dona: P.dona } : cartoes.find((x) => x.id === cid) || { nome: cid, dona: P.dona };
+      const dona = P.lista.some((p) => p.id === c.dona) ? c.dona : P.dona;
+      const parte = {}, pago = {}; let total = 0;
+      for (const l of f.linhas) {
+        if (l.tipo === "pagamento") { const q = l.pagoPor || (l.pagoPorEle ? "ele" : null); if (q) pago[q] = (pago[q] || 0) + Math.abs(l.valor); continue; }
+        total += l.valor;
+        for (const [q, v] of partesLinha(l, P)) parte[q] = (parte[q] || 0) + v;
+      }
+      const id = "cartao:" + fid, venc = /^\d{4}-\d{2}-\d{2}$/.test(f.vencimento || "") ? f.vencimento : "";
+      if (pid === dona) {
+        const deve = P.lista.filter((p) => p.id !== dona && (parte[p.id] || 0) - (pago[p.id] || 0) > 0.004).map((p) => `${p.nome} ${fmt(r2(parte[p.id] - (pago[p.id] || 0)))}`);
+        if (total > 0.004) out.push({ id, cartao: true, data: venc, desc: `Fatura ${c.nome}`, cat: "Cartão de crédito", forma: "", valor: r2(total), obs: deve.length ? "a receber: " + deve.join(", ") : "", pagoAuto: false });
+      } else if ((parte[pid] || 0) > 0.004) {
+        const v = r2(parte[pid]), pg = r2(pago[pid] || 0);
+        out.push({ id, cartao: true, data: venc, desc: `${c.nome}: sua parte`, cat: "Cartão de crédito", forma: "", valor: v,
+          obs: pg > 0.004 ? `devolveu ${fmt(pg)}` + (pg < v - 0.004 ? `, falta ${fmt(r2(v - pg))}` : "") : `devolver para ${nomeP(dona)}`, pagoAuto: pg >= v - 0.01 });
+      }
+    }
+    return out;
+  }
+  // contas anotadas + as do cartão (estas não ficam guardadas aqui: só o "já paguei" delas)
+  function todasContas(m, mes) {
+    const pg = m.cartaoPago || {};
+    return [...m.contas, ...contasDoCartao(mes).map((c) => ({ ...c, pago: Object.prototype.hasOwnProperty.call(pg, c.id) ? !!pg[c.id] : c.pagoAuto }))];
+  }
+  function salvarCaderno(mud) {
+    if (S.readOnly || !S.db) return;
+    S.caderno = { ...S.caderno, ...mud };
+    S.db.doc("config/caderno").set({ nome: S.caderno.nome || "", pessoaFatura: S.caderno.pessoaFatura || "" }).catch(erroEscrita);
+    render();
+  }
+
   // ---------- ações ----------
   function alternarPago(id) {
-    const m = docMes(S.mes), c = m.contas.find((x) => x.id === id); if (!c) return;
+    const m = docMes(S.mes);
+    if (/^cartao:/.test(id)) {
+      const c = todasContas(m, S.mes).find((x) => x.id === id); if (!c) return;
+      m.cartaoPago = { ...(m.cartaoPago || {}), [id]: !c.pago }; salvarMes(S.mes, m); return;
+    }
+    const c = m.contas.find((x) => x.id === id); if (!c) return;
     c.pago = !c.pago; salvarMes(S.mes, m);
   }
   function apagarConta(id) {
@@ -474,6 +563,14 @@ footer { font-size: 13px; color: var(--muted); }
     else if (S.erroEscrita) { aviso.classList.remove("hidden"); fill(aviso, h("p", { text: S.erroEscrita }), h("button", { type: "button", class: "btn pq", "data-act": "fechar-erro", text: "Ok" })); }
     else aviso.classList.add("hidden");
     if (!S.mes) S.mes = mesDe(hojeISO());
+    $("#titulo").textContent = S.caderno.nome ? "Contas: " + S.caderno.nome : "Minhas contas";
+    { // seletor de caderno, quando tem mais de um neste celular
+      const L = lerLista(), temLocal = !!dadosLocaisAntigos();
+      const ops = L.lista.map((c) => ({ v: c.f, t: c.nome || (c.f === "dados" ? "Contas da casa" : "Sem nome") }));
+      if (temLocal) ops.push({ v: "", t: "Só neste celular" });
+      $("#sel-cad-wrap").classList.toggle("hidden", ops.length < 2);
+      fill($("#sel-caderno"), ops.map((o) => h("option", { value: o.v, selected: o.v === (L.ativo || ""), text: o.t })));
+    }
     fill($("#mes-nome"), nomeMes(S.mes), h("small", { text: S.mes === mesDe(hojeISO()) ? "este mês" : "" }));
     $("#tela-contas").classList.toggle("hidden", S.view !== "contas");
     $("#tela-resumo").classList.toggle("hidden", S.view !== "resumo");
@@ -494,7 +591,7 @@ footer { font-size: 13px; color: var(--muted); }
     if (!S.db) { fill(el); return; }
     if (NV.ativo && !NV.pronto) { fill(el, h("div", { class: "card" }, h("p", { class: "muted", text: "Carregando as contas…" }))); return; }
     const m = docMes(S.mes), t = totais(m), hoje = hojeISO();
-    const pend = ordenar(m.contas.filter((c) => !c.pago)), pagas = ordenar(m.contas.filter((c) => c.pago));
+    const pend = ordenar(t.lista.filter((c) => !c.pago)), pagas = ordenar(t.lista.filter((c) => c.pago));
     const saldoTxt = t.saldo === null ? "—" : fmt(t.saldo);
     const tiles = h("div", { class: "tiles" },
       h("div", { class: "tile grande" }, h("span", { class: "lbl", text: "Total de despesas" }), h("span", { class: "val", text: fmt(t.total) }),
@@ -517,11 +614,12 @@ footer { font-size: 13px; color: var(--muted); }
       let quando = c.data ? `dia ${diaMes(c.data)}` : "sem data";
       let cls = null;
       if (!c.pago && c.data) { if (c.data < hoje) { quando = `venceu ${diaMes(c.data)}`; cls = "atraso"; } else if (c.data === hoje) { quando = "vence hoje"; cls = "hoje"; } }
-      const meta = h("span", { class: "ct-meta" }, h("span", { class: cls, text: quando }), ` · ${c.cat}${c.forma ? " · " + c.forma : ""}${c.obs ? " · " + c.obs : ""}`);
+      const meta = h("span", { class: "ct-meta" }, h("span", { class: cls, text: quando }), ` · ${c.cat}${c.forma ? " · " + c.forma : ""}${c.obs ? " · " + c.obs : ""}`,
+        c.cartao ? h("span", { class: "ct-tag", text: "do Fatura a dois" }) : null);
       return h("li", { class: "conta" + (c.pago ? " paga" : "") },
         h("button", { type: "button", class: "chk", "data-act": "pago", "data-id": c.id, "aria-pressed": String(c.pago), disabled: S.readOnly,
           "aria-label": (c.pago ? "Desmarcar como paga: " : "Marcar como paga: ") + c.desc, text: "✓" }),
-        h("button", { type: "button", class: "ct-info", "data-act": "editar", "data-id": c.id, disabled: S.readOnly, "aria-label": `Editar ${c.desc}` },
+        h("button", { type: "button", class: "ct-info", "data-act": c.cartao ? "ver-cartao" : "editar", "data-id": c.id, disabled: S.readOnly && !c.cartao, "aria-label": c.cartao ? `${c.desc}: vem do Fatura a dois` : `Editar ${c.desc}` },
           h("span", { class: "ct-desc", text: c.desc }), meta),
         h("span", { class: "ct-val", text: fmt(c.valor) }));
     };
@@ -561,11 +659,11 @@ footer { font-size: 13px; color: var(--muted); }
     const el = $("#tela-resumo");
     if (!S.db) { fill(el); return; }
     const m = docMes(S.mes), t = totais(m);
-    const hist = mesesComContas().slice(-12).map((k) => ({ k, nome: nomeMes(k), v: totais(limparMes(S.meses.get(k))).total }));
+    const hist = mesesComContas().slice(-12).map((k) => ({ k, nome: nomeMes(k), v: totais(limparMes(S.meses.get(k)), k).total }));
     fill(el,
       h("div", { class: "card" }, h("h2", { text: `Por categoria — ${nomeMes(S.mes)}` }),
-        t.n ? hbars(agrupar(m.contas, "cat"), t.total) : h("p", { class: "muted", text: "Nenhuma conta neste mês." })),
-      t.n ? h("div", { class: "card" }, h("h2", { text: "Por forma de pagamento" }), hbars(agrupar(m.contas, "forma"), t.total)) : null,
+        t.n ? hbars(agrupar(t.lista, "cat"), t.total) : h("p", { class: "muted", text: "Nenhuma conta neste mês." })),
+      t.n ? h("div", { class: "card" }, h("h2", { text: "Por forma de pagamento" }), hbars(agrupar(t.lista, "forma"), t.total)) : null,
       hist.length ? h("div", { class: "card" }, h("h2", { text: "Total de cada mês" }), hbars(hist.slice().reverse(), 0, S.mes),
         hist.length < 2 ? h("p", { class: "muted small", text: "Com mais meses anotados, dá para comparar aqui." }) : null) : null);
   }
@@ -579,6 +677,21 @@ footer { font-size: 13px; color: var(--muted); }
       h("div", { class: "controls" }, h("button", { type: "button", class: "btn primary", "data-act": "confirmar-restaurar", text: "Restaurar" }),
         h("button", { type: "button", class: "btn", "data-act": "cancelar-restaurar", text: "Cancelar" })));
   }
+  function blocoCaderno() {
+    const fd = lerFatura(), P = fd ? pessoasFatura(fd) : null, pf = S.caderno.pessoaFatura || "";
+    return h("details", { class: "sem-linha", id: "det-caderno", open: S.abrirCaderno ? true : null },
+      h("summary", null, h("span", { class: "s-left", text: "Este caderno" }), h("span", { class: "muted small", text: S.caderno.nome || "sem nome" })),
+      NV.ativo && !S.readOnly ? h("form", { class: "form-row", id: "form-nome-cad" },
+        h("input", { type: "text", id: "inp-nome-cad", maxlength: 40, value: S.caderno.nome || "", placeholder: "Ex.: Vanesca e Denilson", "aria-label": "Nome do caderno" }),
+        h("button", { type: "submit", class: "btn", text: "Salvar nome" })) : null,
+      h("p", { class: "small", style: "font-weight:600;margin-top:6px", text: "Cartões (Fatura a dois)" }),
+      !fd ? h("p", { class: "muted small", text: "Para a parte do cartão aparecer aqui sozinha, abra o Fatura a dois neste celular (ou use a aba Contas dentro dele)." })
+      : h("label", { class: "campo" }, h("span", { class: "small", text: "Quem é você no Fatura a dois?" }),
+        h("select", { id: "sel-pessoa-fatura", disabled: S.readOnly },
+          h("option", { value: "", selected: !pf, text: "Ninguém (não mostrar cartões)" }),
+          P.lista.map((p) => h("option", { value: p.id, selected: pf === p.id, text: p.nome })))),
+      fd ? h("p", { class: "muted small", text: "A sua parte em cada fatura entra como conta no mês do vencimento, com o valor atualizado. Se você é a dona do cartão, entra a fatura inteira, com quanto cada um ainda tem que devolver." }) : null);
+  }
   function renderAjustes() {
     const el = $("#ajustes");
     if (!S.db) { fill(el); return; }
@@ -586,6 +699,7 @@ footer { font-size: 13px; color: var(--muted); }
     for (const mm of S.meses.values()) for (const c of mm.contas || []) usadas.set(c.cat, (usadas.get(c.cat) || 0) + 1);
     fill(el,
       h("h2", { text: "Ajustes" }),
+      blocoCaderno(),
       h("details", { class: "sem-linha", id: "det-cats" },
         h("summary", null, h("span", { class: "s-left", text: "Categorias" }), h("span", { class: "muted small", text: String(S.cats.length) })),
         h("ul", { class: "lista-simples" }, S.cats.map((c) => h("li", null, h("span", null, c, usadas.get(c) ? h("span", { class: "muted small", text: `  (${usadas.get(c)})` }) : null),
@@ -630,6 +744,12 @@ footer { font-size: 13px; color: var(--muted); }
     const meses = new Map();
     for (const k of Object.keys(d)) if (/^meses\/\d{4}-\d{2}$/.test(k)) meses.set(k.slice(6), limparMes(d[k]));
     S.meses = meses;
+    const cad = d["config/caderno"];
+    S.caderno = cad && typeof cad === "object" ? { nome: String(cad.nome || "").slice(0, 40), pessoaFatura: String(cad.pessoaFatura || "") } : {};
+    if (NV.ativo && S.caderno.nome) {   // guarda o nome na lista deste celular, para o seletor
+      const L = lerLista(), e = L.lista.find((x) => x.f === NV.f);
+      if (e && e.nome !== S.caderno.nome) { e.nome = S.caderno.nome; gravarLista(L); }
+    }
     const c = d["config/categorias"];
     if (c && Array.isArray(c.lista) && c.lista.length) S.cats = c.lista.map((x) => String(x).slice(0, 40)).filter(Boolean);
     if (!S.mesEscolhido) {
@@ -652,7 +772,7 @@ footer { font-size: 13px; color: var(--muted); }
     const url = URL.createObjectURL(f), a = document.createElement("a"); a.href = url; a.download = f.name; document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
-  const CAMINHO_OK = /^(meses\/\d{4}-\d{2}|config\/categorias)$/;
+  const CAMINHO_OK = /^(meses\/\d{4}-\d{2}|config\/categorias|config\/caderno)$/;
   const docsValidos = (d) => !!d && typeof d === "object" && !Array.isArray(d) && Object.keys(d).every((k) => CAMINHO_OK.test(k) && d[k] && typeof d[k] === "object");
   async function lerBackup(file) {
     S.erroBackup = ""; S.restaurar = null;
@@ -673,15 +793,21 @@ footer { font-size: 13px; color: var(--muted); }
   // ---------- compartilhamento ----------
   // Os dados vão para dados.json na branch "dados" deste repositório, trancados (AES-GCM) com a senha do link (#k=...).
   // Quem tem só o link vê; quem também colou a chave do GitHub neste celular edita.
-  const K_CFG = APP + ":compartilhar", K_CACHE = APP + ":compartilhado", K_PEND = APP + ":compartilhado:pendentes", K_LOCAL = APP + ":v1";
-  const RAMO = "dados", ARQ = "dados.json", ITER = 100000;
+  // Cada caderno de contas tem o seu link e o seu arquivo: "dados" é o primeiro (dados.json); os outros são caderno-<id>.json.
+  // No celular fica a lista dos cadernos abertos nele (despesas-mensais:cadernos) e qual está aberto agora.
+  const K_CFG = APP + ":compartilhar", K_LISTA = APP + ":cadernos", K_LOCAL = APP + ":v1";
+  const kCache = (f) => f === "dados" ? APP + ":compartilhado" : APP + ":caderno:" + f;
+  const kPend = (f) => f === "dados" ? APP + ":compartilhado:pendentes" : APP + ":caderno:" + f + ":pendentes";
+  const RAMO = "dados", ITER = 100000;
+  const F_OK = /^(dados|[a-z0-9]{6,20})$/;
+  const arqDe = (f) => f === "dados" ? "dados.json" : "caderno-" + f + ".json";
   const REPO = (() => {
     const host = location.hostname, seg = location.pathname.split("/").filter(Boolean)[0];
     if (/\.github\.io$/i.test(host) && seg) return { dono: host.replace(/\.github\.io$/i, ""), nome: seg };
     return { dono: "francwrlanh19-ai", nome: "Despesas-Mensais---Vanesca" };
   })();
   const API = `https://api.github.com/repos/${REPO.dono}/${REPO.nome}`;
-  const NV = { ativo: false, segredo: "", token: "", sha: null, sal: null, velhos: new Set(), pronto: false, buscando: false, enviando: false,
+  const NV = { ativo: false, f: "dados", segredo: "", token: "", sha: null, msgCad: "", criandoCad: false, abrirCad: false, sal: null, velhos: new Set(), pronto: false, buscando: false, enviando: false,
     testando: false, buscadoEm: 0, alteradoEm: null, erro: "", vazio: false, timerEnvio: null, abrir: false, confirmar: null,
     msgChave: "", msgLink: "", copiou: false, mostrarLink: false, assinatura: "",
     abrirCriar: false, criando: false, msgCriar: "", confirmarCriar: false, tokenCriar: "" };
@@ -691,24 +817,55 @@ footer { font-size: 13px; color: var(--muted); }
   const lsGravar = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (_) { return false; } };
   const SENHA_OK = /^[A-Za-z0-9_-]{16,64}$/;
   const TOKEN_OK = /^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/;
-  function lerCfg() {
-    try { const c = JSON.parse(lsLer(K_CFG) || "null"); return c && SENHA_OK.test(c.k) ? { k: c.k, t: typeof c.t === "string" ? c.t : "" } : null; }
-    catch (_) { return null; }
+  function lerLista() {
+    try {
+      const x = JSON.parse(lsLer(K_LISTA) || "null");
+      if (x && Array.isArray(x.lista)) {
+        const lista = x.lista.filter((c) => c && SENHA_OK.test(c.k) && F_OK.test(c.f)).map((c) => ({ f: c.f, nome: String(c.nome || "").slice(0, 40), k: c.k, t: typeof c.t === "string" ? c.t : "" }));
+        return { ativo: lista.some((c) => c.f === x.ativo) ? x.ativo : null, lista };
+      }
+    } catch (_) { /* segue */ }
+    // formato antigo: um link só, guardado em despesas-mensais:compartilhar
+    try { const c = JSON.parse(lsLer(K_CFG) || "null"); if (c && SENHA_OK.test(c.k)) return { ativo: "dados", lista: [{ f: "dados", nome: "", k: c.k, t: typeof c.t === "string" ? c.t : "" }] }; }
+    catch (_) { /* segue */ }
+    return { ativo: null, lista: [] };
   }
-  const gravarCfg = (c) => lsGravar(K_CFG, c ? JSON.stringify(c) : null);
-  function lerPend() { try { return JSON.parse(lsLer(K_PEND) || "{}") || {}; } catch (_) { return {}; } }
-  const gravarPend = (p) => lsGravar(K_PEND, Object.keys(p).length ? JSON.stringify(p) : null);
+  function gravarLista(L) { lsGravar(K_LISTA, JSON.stringify(L)); lsGravar(K_CFG, null); }
+  function lerCfg() { const L = lerLista(), c = L.lista.find((x) => x.f === L.ativo); return c ? { ...c } : null; }
+  // muda o caderno aberto (ou o informado em c.f); null tira o aberto da lista
+  function gravarCfg(c) {
+    const L = lerLista();
+    if (!c) { L.lista = L.lista.filter((x) => x.f !== L.ativo); L.ativo = L.lista[0] ? L.lista[0].f : null; }
+    else {
+      const f = c.f || L.ativo || "dados", i = L.lista.findIndex((x) => x.f === f);
+      const e = { f, nome: c.nome != null ? c.nome : i >= 0 ? L.lista[i].nome : "", k: c.k, t: c.t || "" };
+      if (i >= 0) L.lista[i] = e; else L.lista.push(e);
+      L.ativo = f;
+    }
+    gravarLista(L);
+  }
+  const chaveGuardada = () => (lerLista().lista.find((c) => TOKEN_OK.test(c.t)) || {}).t || "";
+  function lerPend() { try { return JSON.parse(lsLer(kPend(NV.f)) || "{}") || {}; } catch (_) { return {}; } }
+  const gravarPend = (p) => lsGravar(kPend(NV.f), Object.keys(p).length ? JSON.stringify(p) : null);
   const nPend = () => Object.keys(lerPend()).length;
   function marcarPendentes(caminhos) {
     if (!NV.ativo || !NV.token) return;
     const p = lerPend(); for (const c of caminhos) p[c] = (p[c] || 0) + 1;
     gravarPend(p); agendarEnvio();
   }
+  // link: #k=<senha> (primeiro caderno) ou #k=<senha>&f=<id> (os outros)
+  function lerLinkTexto(txt) {
+    const m = /#k=([A-Za-z0-9_-]{16,64})(?:&f=([a-z0-9]{6,20}))?/.exec(txt) || /^([A-Za-z0-9_-]{16,64})$/.exec(txt);
+    return m ? { k: m[1], f: m[2] || "dados" } : null;
+  }
+  function abrirCaderno(k, f) {
+    const L = lerLista(), ja = L.lista.find((c) => c.f === f);
+    gravarCfg({ f, k, t: ja && ja.k === k && ja.t ? ja.t : chaveGuardada(), nome: ja ? ja.nome : "" });
+  }
   function senhaDaHash() {
-    const m = /^#k=([A-Za-z0-9_-]{16,64})$/.exec(location.hash || "");
+    const m = /^#(k=[A-Za-z0-9_-]{16,64}(?:&f=[a-z0-9]{6,20})?)$/.exec(location.hash || "");
     if (!m) return;
-    const ant = lerCfg();
-    gravarCfg({ k: m[1], t: ant && ant.k === m[1] ? ant.t : (ant ? ant.t : "") });
+    const l = lerLinkTexto("#" + m[1]); abrirCaderno(l.k, l.f);
     try { history.replaceState(null, "", location.pathname + location.search); } catch (_) { /* ignora */ }
   }
 
@@ -748,7 +905,7 @@ footer { font-size: 13px; color: var(--muted); }
   async function lerRemoto() {
     let comChave = !!NV.token, res;
     for (;;) {
-      res = await pedir(`${API}/contents/${ARQ}?ref=${RAMO}`, { headers: cabecalhos(comChave), cache: comChave ? "no-store" : "no-cache" });
+      res = await pedir(`${API}/contents/${arqDe(NV.f)}?ref=${RAMO}`, { headers: cabecalhos(comChave), cache: comChave ? "no-store" : "no-cache" });
       if (res.status === 401 && comChave) throw { code: "chave" };
       if (res.status === 403 && comChave) { comChave = false; continue; }
       break;
@@ -756,7 +913,7 @@ footer { font-size: 13px; color: var(--muted); }
     if (res.status === 404) return { sha: null, dados: null };
     let texto, sha = null;
     if (res.status === 403 || res.status === 429) {
-      const r2 = await pedir(`https://raw.githubusercontent.com/${REPO.dono}/${REPO.nome}/${RAMO}/${ARQ}`, { cache: "no-cache" });
+      const r2 = await pedir(`https://raw.githubusercontent.com/${REPO.dono}/${REPO.nome}/${RAMO}/${arqDe(NV.f)}`, { cache: "no-cache" });
       if (r2.status === 404) return { sha: null, dados: null };
       if (!r2.ok) throw { code: "limite" };
       texto = await r2.text();
@@ -766,7 +923,7 @@ footer { font-size: 13px; color: var(--muted); }
       sha = j.sha || null;
       if (j.encoding === "base64" && typeof j.content === "string" && j.content) texto = td.decode(deB64(j.content));
       else {
-        const r3 = await pedir(`${API}/contents/${ARQ}?ref=${RAMO}`, { headers: { ...cabecalhos(comChave), Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
+        const r3 = await pedir(`${API}/contents/${arqDe(NV.f)}?ref=${RAMO}`, { headers: { ...cabecalhos(comChave), Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
         if (!r3.ok) throw { code: "http" };
         texto = await r3.text();
       }
@@ -778,7 +935,7 @@ footer { font-size: 13px; color: var(--muted); }
   async function gravarRemoto(arq, sha) {
     const corpo = { message: "Atualiza as contas", content: b64(te.encode(JSON.stringify(arq))), branch: RAMO };
     if (sha) corpo.sha = sha;
-    const res = await pedir(`${API}/contents/${ARQ}`, { method: "PUT", headers: { ...cabecalhos(true), "Content-Type": "application/json" }, body: JSON.stringify(corpo), cache: "no-store" });
+    const res = await pedir(`${API}/contents/${arqDe(NV.f)}`, { method: "PUT", headers: { ...cabecalhos(true), "Content-Type": "application/json" }, body: JSON.stringify(corpo), cache: "no-store" });
     if (res.ok) { const j = await res.json(); return { sha: (j && j.content && j.content.sha) || null }; }
     let msg = ""; try { msg = String((await res.json()).message || ""); } catch (_) { /* sem corpo */ }
     if (res.status === 401) throw { code: "chave" };
@@ -904,7 +1061,7 @@ footer { font-size: 13px; color: var(--muted); }
     const ka = Object.keys(a), kb = Object.keys(b);
     return ka.length === kb.length && ka.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
   }
-  function linkCompartilhado() { return location.origin + location.pathname + "#k=" + NV.segredo; }
+  function linkCompartilhado() { return location.origin + location.pathname + "#k=" + NV.segredo + (NV.f !== "dados" ? "&f=" + NV.f : ""); }
   async function copiarLink() {
     try { await navigator.clipboard.writeText(linkCompartilhado()); NV.copiou = true; setTimeout(() => { NV.copiou = false; desenharNuvem(); }, 2500); }
     catch (_) { NV.mostrarLink = true; }
@@ -916,48 +1073,54 @@ footer { font-size: 13px; color: var(--muted); }
     catch (e) { if (!e || e.name !== "AbortError") copiarLink(); }
   }
   const b64url = (bytes) => b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  async function criarCompartilhamento(valor, mesmoAssim) {
-    const t = String(valor || "").trim();
-    if (!TOKEN_OK.test(t)) { NV.msgCriar = "Isso não parece uma chave do GitHub. Ela começa com github_pat_ (copie a chave inteira)."; desenharNuvem(); return; }
-    NV.criando = true; NV.msgCriar = ""; NV.confirmarCriar = false; NV.tokenCriar = t; desenharNuvem();
+  // Cria um caderno novo no GitHub, com senha e arquivo próprios. levar = sobe as contas que estão só neste celular.
+  async function criarCaderno(nomeCad, valor, levar) {
+    const nm = String(nomeCad || "").trim().slice(0, 40);
+    NV.cadNome = nm;
+    if (!nm) { NV.msgCad = "Dê um nome para o caderno, por exemplo Lan."; desenharNuvem(true); return; }
+    const t = String(valor || "").trim() || chaveGuardada();
+    if (!TOKEN_OK.test(t)) { NV.msgCad = "Cole a chave de edição do GitHub (começa com github_pat_)."; desenharNuvem(true); return; }
+    NV.criandoCad = true; NV.msgCad = ""; desenharNuvem(true);
+    const ant = { token: NV.token, segredo: NV.segredo, f: NV.f };
     let indo = false;
     try {
-      NV.token = t;
-      const res = await pedir(`${API}/contents/${ARQ}?ref=${RAMO}`, { headers: cabecalhos(true), cache: "no-store" });
-      if (res.status === 401) throw { code: "chave" };
-      let sha = null;
-      if (res.ok) sha = (await res.json()).sha || null;
-      else if (res.status !== 404) throw { code: res.status === 403 ? "permissao" : "http" };
-      if (sha && !mesmoAssim) { NV.confirmarCriar = true; return; }
+      const f = Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => "abcdefghijkmnpqrstuvwxyz23456789"[x % 32]).join("");
       const senha = b64url(crypto.getRandomValues(new Uint8Array(16)));
-      NV.segredo = senha;
-      const dados = S.db.exportar();
+      NV.token = t; NV.f = f; NV.segredo = senha;
+      const dados = levar ? S.db.exportar() : { "config/categorias": { lista: CATS_PADRAO.slice() } };
+      dados["config/caderno"] = { nome: nm };
       const arq = await trancar(dados, null);
-      let r = await gravarRemoto(arq, sha);
+      let r = await gravarRemoto(arq, null);
       if (r.semRamo) { await criarRamo(); r = await gravarRemoto(arq, null); }
       if (r.conflito || r.semRamo) throw { code: "http" };
-      gravarCfg({ k: senha, t }); lsGravar(K_CACHE, JSON.stringify(dados)); lsGravar(K_PEND, null);
+      gravarCfg({ f, k: senha, t, nome: nm });
+      lsGravar(kCache(f), JSON.stringify(dados)); lsGravar(kPend(f), null);
       try { sessionStorage.setItem(APP + ":linkNovo", "1"); } catch (_) { /* ignora */ }
       indo = true; location.hash = "#ajustes"; location.reload();
     } catch (e) {
       const code = (e && e.code) || "http";
-      NV.msgCriar = code === "chave" ? "O GitHub não aceitou essa chave. Confira se copiou ela inteira, ou crie outra."
+      NV.msgCad = code === "chave" ? "O GitHub não aceitou essa chave. Confira se copiou ela inteira, ou crie outra."
         : code === "rede" ? "Sem internet agora. Tente de novo quando conectar." : textoErroNuvem(code);
     } finally {
-      if (!indo) { NV.token = ""; NV.segredo = ""; NV.criando = false; desenharNuvem(); }
+      if (!indo) { NV.token = ant.token; NV.segredo = ant.segredo; NV.f = ant.f; NV.criandoCad = false; desenharNuvem(true); }
     }
   }
+  function trocarCaderno(f) {
+    const L = lerLista();
+    L.ativo = f && L.lista.some((c) => c.f === f) ? f : null;
+    gravarLista(L);
+    location.hash = ""; location.reload();
+  }
   function abrirLinkColado(txt) {
-    const s = String(txt || "").trim();
-    const m = /#k=([A-Za-z0-9_-]{16,64})/.exec(s) || /^([A-Za-z0-9_-]{16,64})$/.exec(s);
-    if (!m) { NV.msgLink = "Não achei a senha nesse link. Copie o link inteiro (ele termina com #k= e umas letras)."; desenharNuvem(); return; }
-    const ant = lerCfg(); gravarCfg({ k: m[1], t: ant ? ant.t : "" });
+    const l = lerLinkTexto(String(txt || "").trim());
+    if (!l) { NV.msgLink = "Não achei a senha nesse link. Copie o link inteiro (ele tem #k= e umas letras)."; desenharNuvem(true); return; }
+    abrirCaderno(l.k, l.f);
     location.reload();
   }
   function confirmarNuvem() {
     const c = NV.confirmar; NV.confirmar = null;
-    if (c === "sair") { gravarCfg(null); lsGravar(K_CACHE, null); lsGravar(K_PEND, null); location.reload(); return; }
-    if (c === "tirar") { perderChave(); lsGravar(K_PEND, null); NV.msgChave = ""; NV.erro = ""; buscar(); }
+    if (c === "sair") { const f = NV.f; gravarCfg(null); lsGravar(kCache(f), null); lsGravar(kPend(f), null); location.hash = ""; location.reload(); return; }
+    if (c === "tirar") { perderChave(); lsGravar(kPend(NV.f), null); NV.msgChave = ""; NV.erro = ""; buscar(); }
     if (c === "locais") { const d = dadosLocaisAntigos(); if (d && NV.token) { try { S.db.substituir(d); S.mesEscolhido = false; } catch (e) { erroEscrita(e); } } }
     render();
   }
@@ -990,6 +1153,27 @@ footer { font-size: 13px; color: var(--muted); }
         h("li", { text: "Em “Permissions”, abra “Contents” e escolha “Read and write”." }),
         h("li", { text: "Toque em “Generate token”, copie a chave (começa com github_pat_) e cole aqui." })));
   }
+  // Cadernos abertos neste celular, e criar um novo (cada pessoa tem o seu, com link próprio).
+  function blocoCadernos(levarLocais) {
+    const L = lerLista(), guardada = !!chaveGuardada();
+    const nomeDe = (c) => c.nome || (c.f === "dados" ? "Contas da casa" : "Sem nome");
+    const temLocal = !!dadosLocaisAntigos();
+    return h("details", { class: "sem-linha", id: "det-cad", open: NV.abrirCad || NV.msgCad || NV.criandoCad || (levarLocais && !NV.ativo) ? true : null },
+      h("summary", null, h("span", { class: "s-left", text: "Cadernos de contas" }), h("span", { class: "muted small", text: String(L.lista.length) })),
+      h("p", { class: "muted small", text: "Cada pessoa pode ter o seu caderno, com link próprio: quem tem o link de um caderno vê só ele." }),
+      L.lista.length || temLocal ? h("ul", { class: "lista-simples" },
+        L.lista.map((c) => h("li", null, h("span", null, nomeDe(c), c.f === L.ativo ? h("span", { class: "muted small", text: "  (aberto agora)" }) : null),
+          c.f !== L.ativo ? h("button", { type: "button", class: "btn pq", "data-act": "cad-abrir", "data-f": c.f, text: "Abrir" }) : null)),
+        temLocal ? h("li", null, h("span", null, "Só neste celular", !L.ativo ? h("span", { class: "muted small", text: "  (aberto agora)" }) : null),
+          L.ativo ? h("button", { type: "button", class: "btn pq", "data-act": "cad-abrir", "data-f": "", text: "Abrir" }) : null) : null) : null,
+      h("form", { class: "form-row", id: "form-cad", "data-levar": levarLocais ? "1" : "" },
+        h("label", { class: "muted small full", for: "inp-cad-nome", text: levarLocais ? "Levar estas contas para um caderno com link (para usar em outro celular). Nome do caderno:" : "Novo caderno. Nome (ex.: Lan, Vanesca e Denilson):" }),
+        h("input", { type: "text", id: "inp-cad-nome", maxlength: 40, placeholder: "Nome do caderno", autocomplete: "off", value: NV.cadNome || "" }),
+        !guardada ? h("input", { type: "password", id: "inp-cad-chave", placeholder: "Chave de edição: github_pat_…", "aria-label": "Chave de edição", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }) : null,
+        h("button", { type: "submit", class: "btn primary", disabled: NV.criandoCad, text: NV.criandoCad ? "Criando…" : levarLocais ? "Criar link" : "Criar caderno" })),
+      guardada ? h("p", { class: "muted small", text: "Vai usar a chave de edição que já está neste celular." }) : passosChave(),
+      NV.msgCad ? h("p", { class: "small txt-erro", text: NV.msgCad }) : null);
+  }
   function desenharNuvem(forcar) {
     const el = $("#nuvem");
     if (!S.db || S.view !== "ajustes") return;
@@ -998,24 +1182,12 @@ footer { font-size: 13px; color: var(--muted); }
     const temLocais = !!locais && !mesmosDados(locais, S.db.exportar());
     const temDados = mesesComContas().length > 0;
     const ass = JSON.stringify([NV.ativo, !!NV.token, NV.confirmar, NV.msgChave, NV.msgLink, NV.testando, NV.copiou, NV.mostrarLink, pend > 0, temLocais,
-      NV.criando, NV.msgCriar, NV.confirmarCriar, temDados]);
+      NV.criandoCad, NV.msgCad, temDados, JSON.stringify(lerLista()), S.caderno.nome]);
     if (!forcar && ass === NV.assinatura) return;
     NV.assinatura = ass;
     if (!NV.ativo) {
       fill(el, h("h2", { text: "Compartilhamento" }),
-        temDados ? h("details", { class: "sem-linha", id: "det-criar", open: NV.abrirCriar || NV.msgCriar || NV.criando || NV.confirmarCriar ? true : null },
-          h("summary", null, h("span", { class: "s-left", text: "Usar as contas em outro celular" })),
-          h("p", { class: "muted small", text: "Cria um link para abrir as mesmas contas em outro celular. Os dados vão para o GitHub trancados com uma senha que só existe no link: sem o link, ninguém lê." }),
-          NV.confirmarCriar ? h("div", { class: "card notice" },
-            h("p", { text: "Já existem contas compartilhadas neste app. Criar um link novo troca a senha, e o link antigo para de abrir." }),
-            h("div", { class: "controls" },
-              h("button", { type: "button", class: "btn primary", "data-act": "nuvem-criar-mesmo", text: "Criar link novo" }),
-              h("button", { type: "button", class: "btn", "data-act": "nuvem-criar-cancelar", text: "Cancelar" })))
-          : h("form", { class: "form-row", id: "form-criar" },
-            h("label", { class: "muted small full", for: "inp-chave-criar", text: "Chave de edição (criada no GitHub, começa com github_pat_)" }),
-            h("input", { type: "password", id: "inp-chave-criar", placeholder: "github_pat_…", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
-            h("button", { type: "submit", class: "btn primary", disabled: NV.criando, text: NV.criando ? "Criando…" : "Criar link" })),
-          NV.msgCriar ? h("p", { class: "small txt-erro", text: NV.msgCriar }) : null, passosChave()) : null,
+        blocoCadernos(temDados),
         h("details", { class: temDados ? null : "sem-linha", id: "det-link", open: NV.msgLink || !temDados ? true : null },
           h("summary", null, h("span", { class: "s-left", text: "Abrir contas compartilhadas" })),
           h("p", { class: "muted small", text: "Recebeu o link das contas? Abra o link direto ou cole ele aqui." }),
@@ -1055,6 +1227,7 @@ footer { font-size: 13px; color: var(--muted); }
         h("span", { class: "muted small", text: "Este celular tem contas de antes do compartilhamento." }),
         h("button", { type: "button", class: "btn pq", "data-act": "nuvem-usar-locais", text: "Usar essas contas no link" })) : null,
       conf,
+      blocoCadernos(false),
       !NV.confirmar ? h("div", { class: "controls" },
         NV.token ? h("button", { type: "button", class: "btn pq", "data-act": "nuvem-tirar-chave", text: "Tirar a chave deste celular" }) : null,
         h("button", { type: "button", class: "btn pq", "data-act": "nuvem-sair", text: "Sair do compartilhamento" })) : null);
@@ -1078,6 +1251,7 @@ footer { font-size: 13px; color: var(--muted); }
     else if (act === "mes") { S.mes = somaMes(S.mes, Number(b.dataset.d)); S.mesEscolhido = true; S.abrirRenda = false; render(); }
     else if (act === "nova") abrirFolha(null);
     else if (act === "editar") abrirFolha(id);
+    else if (act === "ver-cartao") avisoBaixo("Esta conta vem do Fatura a dois: o valor muda sozinho quando a fatura é separada lá. Aqui dá para marcar como paga.");
     else if (act === "pago") alternarPago(id);
     else if (act === "fechar-folha") fecharFolha();
     else if (act === "forma" && S.edit) { S.edit.forma = norm(S.edit.forma) === norm(b.dataset.forma) ? "" : b.dataset.forma; marcarForma(); }
@@ -1100,18 +1274,20 @@ footer { font-size: 13px; color: var(--muted); }
     else if (act === "nuvem-usar-locais") { NV.confirmar = "locais"; desenharNuvem(); }
     else if (act === "nuvem-cancelar") { NV.confirmar = null; desenharNuvem(); }
     else if (act === "nuvem-confirmar") confirmarNuvem();
-    else if (act === "nuvem-criar-mesmo") criarCompartilhamento(NV.tokenCriar, true);
-    else if (act === "nuvem-criar-cancelar") { NV.confirmarCriar = false; NV.tokenCriar = ""; desenharNuvem(); }
+    else if (act === "cad-abrir") trocarCaderno(b.dataset.f || null);
   });
   document.addEventListener("toggle", (e) => {
-    if (e.target && e.target.id === "det-criar") NV.abrirCriar = e.target.open;
+    if (e.target && e.target.id === "det-cad") NV.abrirCad = e.target.open;
     else if (e.target && e.target.id === "det-renda") S.abrirRenda = e.target.open;
+    else if (e.target && e.target.id === "det-caderno") S.abrirCaderno = e.target.open;
   }, true);
   document.addEventListener("change", (ev) => {
     const t = ev.target;
     if (t.id === "inp-backup") { const f = t.files && t.files[0]; if (f) lerBackup(f); t.value = ""; }
     else if (t.id === "f-cat") { $("#campo-novacat").classList.toggle("hidden", t.value !== "__nova"); if (t.value === "__nova") $("#f-novacat").focus(); }
     else if (t.id === "f-desc") completarPelaDescricao();
+    else if (t.id === "sel-caderno") trocarCaderno(t.value || null);
+    else if (t.id === "sel-pessoa-fatura") salvarCaderno({ pessoaFatura: t.value });
     else if (t.classList.contains("chk-copia")) contarCopia();
   });
   document.addEventListener("input", (ev) => { if (ev.target.classList && ev.target.classList.contains("inp-copia")) contarCopia(); });
@@ -1133,17 +1309,19 @@ footer { font-size: 13px; color: var(--muted); }
     const aba = ABAS.includes(st.aba) ? st.aba : "contas";
     if (aba !== S.view) { S.view = aba; render(); window.scrollTo({ top: 0 }); }
   });
+  window.addEventListener("storage", (e) => { if (e.key && e.key.startsWith("fatura-a-dois:") && S.caderno.pessoaFatura) render(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.edit) fecharFolha(); });
   document.addEventListener("submit", (ev) => {
     ev.preventDefault();
     const id = ev.target.id;
     if (id === "form-chave") salvarChave($("#inp-chave").value);
     else if (id === "form-link") abrirLinkColado($("#inp-link").value);
-    else if (id === "form-criar") criarCompartilhamento($("#inp-chave-criar").value, false);
+    else if (id === "form-cad") criarCaderno($("#inp-cad-nome").value, $("#inp-cad-chave") ? $("#inp-cad-chave").value : "", !!ev.target.dataset.levar);
     else if (S.readOnly || !S.db) return;
     else if (id === "form-conta") salvarFolha();
     else if (id === "form-copia") salvarCopia();
     else if (id === "form-renda") salvarRenda();
+    else if (id === "form-nome-cad") { S.abrirCaderno = true; salvarCaderno({ nome: $("#inp-nome-cad").value.trim().slice(0, 40) }); }
     else if (id === "form-cat") { const v = $("#inp-cat").value.trim().slice(0, 40); if (v && !S.cats.some((x) => norm(x) === norm(v))) { S.cats.push(v); salvarCats(); } render(); }
   });
 
@@ -1152,14 +1330,14 @@ footer { font-size: 13px; color: var(--muted); }
   (() => {
     senhaDaHash();
     const cfg = lerCfg();
-    if (cfg) { NV.ativo = true; NV.segredo = cfg.k; NV.token = cfg.t; }
+    if (cfg) { NV.ativo = true; NV.segredo = cfg.k; NV.token = cfg.t; NV.f = cfg.f; }
     try {
       if (cfg && sessionStorage.getItem(APP + ":linkNovo")) {
         sessionStorage.removeItem(APP + ":linkNovo");
         NV.msgChave = "Link criado! Toque em “Enviar o link” (ou “Copiar o link”) e mande para quem vai usar. A chave de edição vai à parte.";
       }
     } catch (_) { /* ignora */ }
-    const db = criarBanco(cfg ? K_CACHE : K_LOCAL, marcarPendentes);
+    const db = criarBanco(cfg ? kCache(cfg.f) : K_LOCAL, marcarPendentes);
     if (!db) { S.semDb = true; render(); return; }
     S.db = db;
     if (NV.ativo && !NV.token) S.readOnly = true;
