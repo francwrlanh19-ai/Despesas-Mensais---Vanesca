@@ -265,10 +265,11 @@ function abrirRemoto(senha, nome) {
     'faturas/cartao-da-mae~2026-11': { cartao: 'cartao-da-mae', vencimento: '2026-11-10', linhas: [
       { i: 0, data: '2026-11-02', desc: 'Camisa Inventada', valor: 80, tipo: 'compra', dono: 'ela' } ] } };
   await page.evaluate((f) => localStorage.setItem('fatura-a-dois:v1', JSON.stringify(f)), fatura);
-  await page.click('.tab[data-aba="ajustes"]');
-  await page.click('#det-caderno summary');
-  await page.selectOption('#sel-pessoa-fatura', 'ele');
-  await page.click('.tab[data-aba="contas"]');
+  await page.reload();
+  await page.waitForSelector('#convite-cartao');
+  ok(/Lan/.test(await page.textContent('#convite-cartao')), 'cartão: com o Fatura a dois no celular, a tela de contas pergunta quem você é');
+  await page.click('#convite-cartao [data-p="ele"]');
+  await page.waitForSelector('#convite-cartao', { state: 'detached' });
   await page.waitForSelector('.ct-desc:has-text("Nubank: sua parte")');
   const linhaNu = await page.textContent('.conta:has-text("Nubank: sua parte")');
   ok(/R\$\s?100,00/.test(linhaNu) && /devolveu R\$\s?50,00, falta R\$\s?50,00/.test(linhaNu) && /do Fatura a dois/.test(linhaNu), 'cartão: a parte do Lan (30 + 70 do jantar) aparece, com o que já devolveu');
@@ -284,6 +285,7 @@ function abrirRemoto(senha, nome) {
   ok(!JSON.stringify(rem.dados).includes('Uber Inventado'), 'cartão: as compras do cartão não são copiadas para as contas');
   // a dona do cartão vê a fatura inteira e quem deve
   await page.click('.tab[data-aba="ajustes"]');
+  await page.click('#det-caderno summary');
   await page.selectOption('#sel-pessoa-fatura', 'p-vera');
   await page.click('.tab[data-aba="contas"]');
   await page.waitForSelector('.ct-desc:has-text("Fatura Cartão da mãe")');

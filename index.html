@@ -586,6 +586,17 @@ footer { font-size: 13px; color: var(--muted); }
       : "As contas ficam guardadas só neste celular, dentro do navegador. Faça um backup de vez em quando (em Ajustes).";
   }
 
+  // Na primeira vez, pergunta aqui mesmo quem a pessoa é no Fatura a dois, para a parte dela do cartão aparecer sem precisar ir em Ajustes.
+  function conviteCartao() {
+    if (S.readOnly || S.caderno.pessoaFatura || lsLer(APP + ":sem-cartao")) return null;
+    const fd = lerFatura(); if (!fd) return null;
+    const P = pessoasFatura(fd);
+    return h("div", { class: "card notice", id: "convite-cartao" },
+      h("h2", { text: "Mostrar sua parte do cartão aqui?" }),
+      h("p", { class: "muted small", text: "O Fatura a dois está neste celular. Diga quem você é lá, e a sua parte de cada fatura entra sozinha nas contas do mês do vencimento." }),
+      h("div", { class: "formas" }, P.lista.map((p) => h("button", { type: "button", "data-act": "escolher-pessoa-fatura", "data-p": p.id, text: p.nome }))),
+      h("button", { type: "button", class: "btn pq", "data-act": "sem-cartao", text: "Agora não" }));
+  }
   function renderContas() {
     const el = $("#tela-contas");
     if (!S.db) { fill(el); return; }
@@ -641,7 +652,7 @@ footer { font-size: 13px; color: var(--muted); }
         !S.readOnly ? h("p", { class: "muted small", text: "Toque no círculo para marcar como paga. Toque no nome para mudar ou apagar." }) : null,
         temAnt && !S.readOnly ? h("button", { type: "button", class: "btn pq", "data-act": "copiar-anterior", text: `+ Trazer contas de ${nomeMes(ant)}` }) : null);
     }
-    fill(el, tiles, lista, t.n || t.renda !== null ? rendaCard : null);
+    fill(el, conviteCartao(), tiles, lista, t.n || t.renda !== null ? rendaCard : null);
   }
 
   function hbars(rows, total, atual) {
@@ -1251,6 +1262,8 @@ footer { font-size: 13px; color: var(--muted); }
     else if (act === "mes") { S.mes = somaMes(S.mes, Number(b.dataset.d)); S.mesEscolhido = true; S.abrirRenda = false; render(); }
     else if (act === "nova") abrirFolha(null);
     else if (act === "editar") abrirFolha(id);
+    else if (act === "escolher-pessoa-fatura") salvarCaderno({ pessoaFatura: b.dataset.p });
+    else if (act === "sem-cartao") { lsGravar(APP + ":sem-cartao", "1"); render(); }
     else if (act === "ver-cartao") avisoBaixo("Esta conta vem do Fatura a dois: o valor muda sozinho quando a fatura é separada lá. Aqui dá para marcar como paga.");
     else if (act === "pago") alternarPago(id);
     else if (act === "fechar-folha") fecharFolha();
